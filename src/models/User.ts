@@ -1,0 +1,21 @@
+import mongoose, { Schema, Document } from 'mongoose';
+
+export interface IUser extends Document {
+  uid: string;
+  email: string;
+  displayName?: string;
+  photoURL?: string;
+  lastLogin: Date;
+  createdAt: Date;
+}
+
+const UserSchema: Schema = new Schema({
+  uid: { type: String, required: true, unique: true },
+  email: { type: String, required: true, unique: true },
+  displayName: { type: String },
+  photoURL: { type: String },
+  lastLogin: { type: Date, default: Date.now },
+  createdAt: { type: Date, default: Date.now },
+});
+
+export default mongoose.model<IUser>('User', UserSchema);
