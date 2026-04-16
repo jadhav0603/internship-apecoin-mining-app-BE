@@ -7,7 +7,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "tsx src/index.ts",
     "dev": "nodemon --watch src --ext ts,json --exec \"tsx src/index.ts\"",
-    "seed:demo-user": "tsx src/scripts/seedDemoUser.ts"
+    "seed:demo-user": "tsx src/scripts/seedDemoUser.ts",
+    "seed:global-settings": "tsx src/scripts/seedGlobalSettings.ts"
   },
   "repository": {
     "type": "git",
