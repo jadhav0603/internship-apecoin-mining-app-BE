@@ -1,5 +1,8 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import dns from 'dns';
+
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 dotenv.config();
 
@@ -16,13 +19,8 @@ const getConnectionCandidates = () => {
   const primaryUri = process.env.MONGO_URI?.trim();
   const fallbackUri = process.env.MONGO_URI_FALLBACK?.trim();
 
-  if (primaryUri) {
-    candidates.push(primaryUri);
-  }
-
-  if (fallbackUri) {
-    candidates.push(fallbackUri);
-  }
+  if (primaryUri) candidates.push(primaryUri);
+  if (fallbackUri) candidates.push(fallbackUri);
 
   if (process.env.NODE_ENV !== 'production') {
     candidates.push(DEFAULT_LOCAL_MONGO_URI);
@@ -50,24 +48,23 @@ const buildHelpfulError = (lastError: unknown, candidates: string[]) => {
     return new Error(
       [
         `MongoDB SRV lookup failed while trying: ${attemptedUris}.`,
-        'This usually means your DNS/network cannot resolve the Atlas SRV record.',
-        'Use one of these fixes:',
-        '1. Check internet/VPN/firewall settings so *.mongodb.net SRV lookups are allowed.',
-        '2. Set MONGO_URI_FALLBACK to a non-SRV Mongo connection string.',
-        `3. For local development, run MongoDB locally and use ${DEFAULT_LOCAL_MONGO_URI}.`,
+        'Check DNS / internet / firewall.',
+        'You can also use fallback or local MongoDB.',
         `Original error: ${rawMessage}`,
       ].join(' ')
     );
   }
 
-  return new Error(`MongoDB connection failed after trying ${attemptedUris}. Last error: ${rawMessage}`);
+  return new Error(
+    `MongoDB connection failed after trying ${attemptedUris}. Last error: ${rawMessage}`
+  );
 };
 
 const connectDB = async () => {
   const candidates = getConnectionCandidates();
 
   if (candidates.length === 0) {
-    throw new Error('MONGO_URI is not set. Add MONGO_URI to .env before starting the backend.');
+    throw new Error('MONGO_URI is not set in environment variables');
   }
 
   let lastError: unknown;
@@ -76,19 +73,27 @@ const connectDB = async () => {
     try {
       const conn = await mongoose.connect(mongoUri, {
         dbName: process.env.MONGO_DB_NAME || DEFAULT_DB_NAME,
-        serverSelectionTimeoutMS: 10000,
+        family: 4, // from user1 (important for IPv4 fix)
+        serverSelectionTimeoutMS: 15000,
       });
 
-      console.log(`MongoDB Connected: ${conn.connection.host}/${conn.connection.name}`);
+      console.log(
+        `MongoDB Connected: ${conn.connection.host}/${conn.connection.name}`
+      );
 
       if (mongoUri !== candidates[0]) {
-        console.warn(`[db] Connected using fallback URI: ${sanitizeMongoUri(mongoUri)}`);
+        console.warn(
+          `[db] Connected using fallback URI: ${sanitizeMongoUri(mongoUri)}`
+        );
       }
 
       return conn;
     } catch (error) {
       lastError = error;
-      console.error(`[db] Failed to connect with ${sanitizeMongoUri(mongoUri)}:`, error);
+      console.error(
+        `[db] Failed to connect with ${sanitizeMongoUri(mongoUri)}:`,
+        error
+      );
     }
   }
 
