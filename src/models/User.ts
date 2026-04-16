@@ -14,6 +14,7 @@ const UserSchema: Schema = new Schema({
   email: { type: String, required: true, unique: true },
   displayName: { type: String },
   photoURL: { type: String },
+  plan: { type: String, default: 'Free' },
   lastLogin: { type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now },
 });
