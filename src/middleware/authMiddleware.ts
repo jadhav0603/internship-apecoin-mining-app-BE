@@ -1,6 +1,7 @@
 import admin from '../config/firebase.js';
+import type { NextFunction, Request, Response } from 'express';
 
-const authMiddleware = async (req, res, next) => {
+const authMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const token = req.headers.authorization?.split('Bearer ')[1];
 
