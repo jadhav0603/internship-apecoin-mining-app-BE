@@ -1,18 +1,24 @@
 import express from 'express';
-import User from '../models/User.js';
 import authMiddleware from '../middleware/authMiddleware.js';
+import { syncFirebaseUser } from '../services/userSyncService.js';
 
 const router = express.Router();
 
 router.get('/me', authMiddleware, async (req, res) => {
   try {
-    const uid = req.user.uid;
+    const uid = req.user?.uid;
+    const email = req.user?.email;
 
-    const user = await User.findOne({ uid });
-
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
+    if (!uid || !email) {
+      return res.status(400).json({ message: 'Authenticated user email is required' });
     }
+
+    const user = await syncFirebaseUser({
+      uid,
+      email,
+      displayName: req.user?.name,
+      photoURL: req.user?.picture,
+    });
 
     res.json(user);
   } catch (error) {
