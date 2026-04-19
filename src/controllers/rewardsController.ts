@@ -2,11 +2,21 @@ import type { Request, Response } from 'express';
 import DailyReward from '../models/DailyReward.js';
 import GlobalSetting from '../models/GlobalSetting.js';
 
-const DEFAULT_FREE_REWARDS = [0.014, 0.017, 0.021, 0.023, 0.029, 0.035, 0.036];
+const DEFAULT_FREE_REWARD_USD_VALUES = [0.0012, 0.001533, 0.0018667, 0.002, 0.0025333, 0.0030667, 0.0032];
 const DAILY_REWARD_CONFIG_TITLE = 'DailyRewardsConstantValues';
 const FREE_PLAN_KEY = 'Free';
 const REWARD_DAYS = 7;
-const STREAK_WINDOW_HOURS = 48;
+const STREAK_WINDOW_HOURS = 24;
+const APE_COIN_USD_VALUE = 0.1;
+const REWARD_DECIMAL_PLACES = 6;
+const REWARD_CONFIG_CACHE_TTL_MS = 5 * 60 * 1000;
+
+let cachedFreeRewardUsdValues:
+  | {
+      expiresAt: number;
+      values: number[];
+    }
+  | null = null;
 
 const isSameUtcDay = (left: Date, right: Date) =>
   left.getUTCFullYear() === right.getUTCFullYear() &&
@@ -26,6 +36,15 @@ const getSecondsUntilNextUtcDay = (date: Date) => {
   return Math.max(0, Math.ceil((nextUtcMidnight - date.getTime()) / 1000));
 };
 
+const roundRewardAmount = (amount: number) =>
+  Number(amount.toFixed(REWARD_DECIMAL_PLACES));
+
+const convertUsdToApeCoins = (usdAmount: number) =>
+  roundRewardAmount(usdAmount / APE_COIN_USD_VALUE);
+
+const formatRewardAmount = (amount: number) =>
+  roundRewardAmount(amount).toString();
+
 const normalizeRewardValues = (rawValues: unknown): number[] | null => {
   if (rawValues instanceof Map) {
     const freeRewards = rawValues.get(FREE_PLAN_KEY);
@@ -40,11 +59,20 @@ const normalizeRewardValues = (rawValues: unknown): number[] | null => {
   return null;
 };
 
-const getFreeRewards = async (): Promise<number[]> => {
+const getFreeRewardUsdValues = async (): Promise<number[]> => {
+  if (
+    cachedFreeRewardUsdValues &&
+    cachedFreeRewardUsdValues.expiresAt > Date.now()
+  ) {
+    return cachedFreeRewardUsdValues.values;
+  }
+
   const config = await GlobalSetting.findOne({
     title: DAILY_REWARD_CONFIG_TITLE,
     isActive: true,
-  });
+  })
+    .select({ dailyRewardValues: 1, _id: 0 })
+    .lean();
 
   const freeRewards = normalizeRewardValues(config?.dailyRewardValues);
   if (
@@ -52,12 +80,22 @@ const getFreeRewards = async (): Promise<number[]> => {
     freeRewards.length === REWARD_DAYS &&
     freeRewards.every(amount => typeof amount === 'number' && amount >= 0)
   ) {
+    cachedFreeRewardUsdValues = {
+      values: freeRewards,
+      expiresAt: Date.now() + REWARD_CONFIG_CACHE_TTL_MS,
+    };
     return freeRewards;
   }
 
-  console.warn('[rewards] Falling back to default reward values because the global setting is missing or invalid.');
-  return DEFAULT_FREE_REWARDS;
+  console.warn('[rewards] Falling back to default USD reward values because the global setting is missing or invalid.');
+  return DEFAULT_FREE_REWARD_USD_VALUES;
 };
+
+const getLatestClaim = async (email: string) =>
+  DailyReward.findOne({ email })
+    .sort({ claimedAt: -1 })
+    .select({ day: 1, claimedAt: 1, _id: 0 })
+    .lean();
 
 const getCurrentRewardState = (
   lastClaim: { day: number; claimedAt: Date } | null,
@@ -94,21 +132,23 @@ const getCurrentRewardState = (
 
 export const getDailyRewards = async (req: Request, res: Response) => {
   try {
-    const { email } = req.params;
+    const email = Array.isArray(req.params.email)
+      ? req.params.email[0]
+      : req.params.email;
 
     if (!email) {
       return res.status(400).json({ message: 'Email is required' });
     }
 
-    const freeRewards = await getFreeRewards();
+    const freeRewardUsdValues = await getFreeRewardUsdValues();
 
-    const lastClaim = await DailyReward.findOne({ email }).sort({ claimedAt: -1 });
+    const lastClaim = await getLatestClaim(email);
     const now = new Date();
     const { currentDay, isAvailable, nextAvailableIn } = getCurrentRewardState(lastClaim, now);
 
-    const rewards = freeRewards.map((amount, index) => ({
+    const rewards = freeRewardUsdValues.map((usdAmount, index) => ({
       day: index + 1,
-      amount: amount.toString(),
+      amount: formatRewardAmount(convertUsdToApeCoins(usdAmount)),
       locked: index + 1 !== currentDay,
     }));
 
@@ -134,9 +174,9 @@ export const claimDailyReward = async (req: Request, res: Response) => {
       return res.status(400).json({ message: 'Email is required' });
     }
 
-    const freeRewards = await getFreeRewards();
+    const freeRewardUsdValues = await getFreeRewardUsdValues();
 
-    const lastClaim = await DailyReward.findOne({ email }).sort({ claimedAt: -1 });
+    const lastClaim = await getLatestClaim(email);
     const now = new Date();
     let day = 1;
 
@@ -155,11 +195,13 @@ export const claimDailyReward = async (req: Request, res: Response) => {
       }
     }
 
-    const amount = freeRewards[day - 1];
+    const usdAmount = freeRewardUsdValues[day - 1];
 
-    if (amount === undefined) {
+    if (usdAmount === undefined) {
       return res.status(500).json({ message: 'Reward amount not found for the current day' });
     }
+
+    const amount = convertUsdToApeCoins(usdAmount);
 
     // 3. Save record in dailyRewards
     await DailyReward.create({
@@ -174,7 +216,7 @@ export const claimDailyReward = async (req: Request, res: Response) => {
     res.status(200).json({
       success: true,
       day,
-      amount,
+      amount: formatRewardAmount(amount),
       awardedAmount: amount,
       currency: 'APE',
       message: 'Reward claimed successfully',
