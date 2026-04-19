@@ -33,11 +33,9 @@ export const syncFirebaseUser = async (
 ): Promise<IUser> => {
   const normalizedEmail = normalizeEmail(identity.email);
 
-  let user = await User.findOne({ uid: identity.uid });
-
-  if (!user) {
-    user = await User.findOne({ email: normalizedEmail });
-  }
+  let user = await User.findOne({
+    $or: [{ uid: identity.uid }, { email: normalizedEmail }],
+  });
 
   if (!user) {
     user = new User({
