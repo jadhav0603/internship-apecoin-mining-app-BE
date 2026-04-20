@@ -10,6 +10,11 @@ export interface IMultiplierHistory {
   adWatched: boolean;
 }
 
+export interface IClaimHistory {
+  amount: number;
+  claimedAt: Date;
+}
+
 export interface IMining extends Document {
   email: string;
   multiplier: number;
@@ -31,6 +36,7 @@ export interface IMining extends Document {
   isPaidPlan: boolean;
   dollarPlanPerSec: number;
   multiplierHistory: IMultiplierHistory[];
+  claimHistory: IClaimHistory[];
   lastUpdated: Date;
   claimDate: Date;
   createdDate: Date;
@@ -45,6 +51,14 @@ const MultiplierHistorySchema = new Schema({
   duration: { type: Number, default: 0 },
   adWatched: { type: Boolean, default: false },
 });
+
+const ClaimHistorySchema = new Schema(
+  {
+    amount: { type: Number, required: true },
+    claimedAt: { type: Date, required: true },
+  },
+  { _id: false }
+);
 
 const MiningSchema: Schema = new Schema(
   {
@@ -68,6 +82,7 @@ const MiningSchema: Schema = new Schema(
     isPaidPlan: { type: Boolean, default: false },
     dollarPlanPerSec: { type: Number, default: 0 },
     multiplierHistory: { type: [MultiplierHistorySchema], default: [] },
+    claimHistory: { type: [ClaimHistorySchema], default: [] },
     lastUpdated: { type: Date, default: Date.now },
     claimDate: { type: Date },
     createdDate: { type: Date, default: Date.now },
