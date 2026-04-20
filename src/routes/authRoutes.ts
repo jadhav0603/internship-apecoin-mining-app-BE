@@ -39,8 +39,8 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
     const { uid, email, name, picture } = decodedToken;
 
     if (!email) {
-       res.status(400).json({ message: 'Email not found in token' });
-       return;
+      res.status(400).json({ message: 'Email not found in token' });
+      return;
     }
 
     const user = await syncFirebaseUser({
@@ -57,6 +57,9 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
         email: user.email,
         displayName: user.displayName,
         photoURL: user.photoURL,
+
+        // ✅ keep both fields
+        usdBalance: user.usdBalance,
         plan: user.plan,
       }
     });
@@ -70,7 +73,8 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
 
     if (isMongoDuplicateError(error)) {
       res.status(409).json({
-        message: 'A conflicting user record already exists. Sign in again to refresh account mapping.',
+        message:
+          'A conflicting user record already exists. Sign in again to refresh account mapping.',
       });
       return;
     }
