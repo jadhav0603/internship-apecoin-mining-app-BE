@@ -52,6 +52,7 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
         email: user.email,
         displayName: user.displayName,
         photoURL: user.photoURL,
+        usdBalance: user.usdBalance,
       }
     });
   } catch (error) {
