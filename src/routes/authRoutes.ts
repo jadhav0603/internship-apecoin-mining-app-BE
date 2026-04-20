@@ -1,9 +1,25 @@
 import express from 'express';
 import type { Request, Response } from 'express';
 import admin from '../config/firebase.js';
-import User from '../models/User.js';
+import { syncFirebaseUser } from '../services/userSyncService.js';
 
 const router = express.Router();
+
+const isMongoDuplicateError = (error: unknown): error is { code: number } =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  typeof (error as { code?: unknown }).code === 'number' &&
+  (error as { code: number }).code === 11000;
+
+const isFirebaseAuthError = (
+  error: unknown
+): error is { code: string; message: string } =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  typeof (error as { code?: unknown }).code === 'string' &&
+  (error as { code: string }).code.startsWith('auth/');
 
 /**
  * @route POST /api/auth/sync
@@ -23,27 +39,16 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
     const { uid, email, name, picture } = decodedToken;
 
     if (!email) {
-       res.status(400).json({ message: 'Email not found in token' });
-       return;
+      res.status(400).json({ message: 'Email not found in token' });
+      return;
     }
 
-    // Find or create user in MongoDB
-    let user = await User.findOne({ uid });
-
-    if (user) {
-      // Update last login
-      user.lastLogin = new Date();
-      await user.save();
-    } else {
-      // Create new user
-      user = new User({
-        uid,
-        email,
-        displayName: name,
-        photoURL: picture,
-      });
-      await user.save();
-    }
+    const user = await syncFirebaseUser({
+      uid,
+      email,
+      displayName: name,
+      photoURL: picture,
+    });
 
     res.status(200).json({
       message: 'User synced successfully',
@@ -52,12 +57,29 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
         email: user.email,
         displayName: user.displayName,
         photoURL: user.photoURL,
+
+        // ✅ keep both fields
         usdBalance: user.usdBalance,
+        plan: user.plan,
       }
     });
   } catch (error) {
     console.error('Error syncing user:', error);
-    res.status(401).json({ message: 'Invalid or expired token', error });
+
+    if (isFirebaseAuthError(error)) {
+      res.status(401).json({ message: 'Invalid or expired token' });
+      return;
+    }
+
+    if (isMongoDuplicateError(error)) {
+      res.status(409).json({
+        message:
+          'A conflicting user record already exists. Sign in again to refresh account mapping.',
+      });
+      return;
+    }
+
+    res.status(500).json({ message: 'Failed to sync user with backend' });
   }
 });
 

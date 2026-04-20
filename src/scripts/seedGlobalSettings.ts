@@ -10,20 +10,20 @@ const run = async () => {
     await connectDB();
 
     const dailyRewardsConfig = {
-      title: "DailyRewardsConstantValues",
+      title: 'DailyRewardsConstantValues',
       dailyRewardValues: {
-        "Free": [
-          0.014,
-          0.017,
-          0.021,
-          0.023,
-          0.029,
-          0.035,
-          0.036
-        ]
+        Free: [
+          0.0012,
+          0.001533,
+          0.0018667,
+          0.002,
+          0.0025333,
+          0.0030667,
+          0.0032,
+        ],
       },
       isActive: true,
-      version: 1
+      version: 1,
     };
 
     const setting = await GlobalSetting.findOneAndUpdate(

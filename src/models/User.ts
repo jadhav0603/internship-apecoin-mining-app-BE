@@ -5,18 +5,25 @@ export interface IUser extends Document {
   email: string;
   displayName?: string;
   photoURL?: string;
+
+  // ✅ keep both
   usdBalance: number;
+  plan: string;
+
   lastLogin: Date;
   createdAt: Date;
 }
 
 const UserSchema: Schema = new Schema({
-  uid: { type: String, required: true, unique: true },
-  email: { type: String, required: true, unique: true },
+  uid: { type: String, required: true, unique: true, trim: true },
+  email: { type: String, required: true, unique: true, trim: true, lowercase: true },
   displayName: { type: String },
   photoURL: { type: String },
+
+  // ✅ keep both fields
   plan: { type: String, default: 'Free' },
   usdBalance: { type: Number, default: 0 },
+
   lastLogin: { type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now },
 });

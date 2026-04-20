@@ -22,6 +22,6 @@ const DailyRewardSchema: Schema = new Schema(
 );
 
 // Index for performance when finding latest reward for an email
-DailyRewardSchema.index({ email: 1, createdAt: -1 });
+DailyRewardSchema.index({ email: 1, claimedAt: -1 });
 
 export default mongoose.model<IDailyReward>('DailyReward', DailyRewardSchema, 'dailyRewards');
