@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import DailyReward from '../models/DailyReward.js';
 import GlobalSetting from '../models/GlobalSetting.js';
+import { applyReferralReward } from './referralController.js';
 
 const DEFAULT_FREE_REWARD_USD_VALUES = [0.0012, 0.001533, 0.0018667, 0.002, 0.0025333, 0.0030667, 0.0032];
 const DAILY_REWARD_CONFIG_TITLE = 'DailyRewardsConstantValues';
@@ -166,6 +167,79 @@ export const getDailyRewards = async (req: Request, res: Response) => {
   }
 };
 
+// ─── Rewards History (for Wallet chart) ──────────────────────────────────────
+
+const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Returns the ISO date string (YYYY-MM-DD, UTC) for a given Date. */
+const toUtcDateString = (date: Date) =>
+  `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+
+/** Generates the last N UTC date strings ending at (and including) today. */
+const getLastNUtcDates = (n: number, today: Date): string[] => {
+  const dates: string[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - i));
+    dates.push(toUtcDateString(d));
+  }
+  return dates;
+};
+
+export const getRewardsHistory = async (req: Request, res: Response) => {
+  try {
+    const email = Array.isArray(req.params.email)
+      ? req.params.email[0]
+      : req.params.email;
+
+    if (!email) {
+      return res.status(400).json({ message: 'Email is required' });
+    }
+
+    // Fetch all claimed rewards for this user
+    const allClaims = await DailyReward.find({ email, status: 'claimed' })
+      .select({ amount: 1, claimedAt: 1, _id: 0 })
+      .lean();
+
+    // Sum total collected (all time)
+    const totalCollected = allClaims.reduce(
+      (sum, c) => sum + (typeof c.amount === 'number' ? c.amount : 0),
+      0
+    );
+
+    // Build a map of UTC date → summed amount for quick lookup
+    const claimsByDate = new Map<string, number>();
+    for (const claim of allClaims) {
+      const dateKey = toUtcDateString(new Date(claim.claimedAt));
+      claimsByDate.set(dateKey, (claimsByDate.get(dateKey) ?? 0) + claim.amount);
+    }
+
+    // Build last-7-days chart data (always 7 entries, 0 for unclaimed days)
+    const now = new Date();
+    const last7Dates = getLastNUtcDates(7, now);
+
+    const weekData = last7Dates.map(dateStr => {
+      const dateObj = new Date(`${dateStr}T00:00:00Z`);
+      const dayLabel = DAY_LABELS[dateObj.getUTCDay()];
+      return {
+        date: dateStr,
+        dayLabel,
+        totalAmount: roundRewardAmount(claimsByDate.get(dateStr) ?? 0),
+      };
+    });
+
+    res.status(200).json({
+      totalCollected: roundRewardAmount(totalCollected),
+      weekData,
+      currency: 'APE',
+    });
+  } catch (error) {
+    console.error('Error fetching rewards history:', error);
+    res.status(500).json({ message: 'Server error', error });
+  }
+};
+
+// ─── Claim Daily Reward ───────────────────────────────────────────────────────
+
 export const claimDailyReward = async (req: Request, res: Response) => {
   try {
     const { email } = req.body;
@@ -212,6 +286,9 @@ export const claimDailyReward = async (req: Request, res: Response) => {
       claimedAt: now,
       isActive: true,
     });
+
+    // 4. Fire-and-forget: credit referrer with their % cut
+    applyReferralReward(email, amount).catch(() => undefined);
 
     res.status(200).json({
       success: true,
