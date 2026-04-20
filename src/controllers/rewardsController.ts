@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import DailyReward from '../models/DailyReward.js';
 import GlobalSetting from '../models/GlobalSetting.js';
+import { applyReferralReward } from './referralController.js';
 
 const DEFAULT_FREE_REWARD_USD_VALUES = [0.0012, 0.001533, 0.0018667, 0.002, 0.0025333, 0.0030667, 0.0032];
 const DAILY_REWARD_CONFIG_TITLE = 'DailyRewardsConstantValues';
@@ -285,6 +286,9 @@ export const claimDailyReward = async (req: Request, res: Response) => {
       claimedAt: now,
       isActive: true,
     });
+
+    // 4. Fire-and-forget: credit referrer with their % cut
+    applyReferralReward(email, amount).catch(() => undefined);
 
     res.status(200).json({
       success: true,
