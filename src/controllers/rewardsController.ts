@@ -133,13 +133,14 @@ const getCurrentRewardState = (
 
 export const getDailyRewards = async (req: Request, res: Response) => {
   try {
-    const email = Array.isArray(req.params.email)
+    const rawEmail = Array.isArray(req.params.email)
       ? req.params.email[0]
       : req.params.email;
 
-    if (!email) {
+    if (!rawEmail) {
       return res.status(400).json({ message: 'Email is required' });
     }
+    const email = rawEmail.trim().toLowerCase();
 
     const freeRewardUsdValues = await getFreeRewardUsdValues();
 
@@ -187,13 +188,14 @@ const getLastNUtcDates = (n: number, today: Date): string[] => {
 
 export const getRewardsHistory = async (req: Request, res: Response) => {
   try {
-    const email = Array.isArray(req.params.email)
+    const rawEmail = Array.isArray(req.params.email)
       ? req.params.email[0]
       : req.params.email;
 
-    if (!email) {
+    if (!rawEmail) {
       return res.status(400).json({ message: 'Email is required' });
     }
+    const email = rawEmail.trim().toLowerCase();
 
     // Fetch all claimed rewards for this user
     const allClaims = await DailyReward.find({ email, status: 'claimed' })
@@ -242,11 +244,12 @@ export const getRewardsHistory = async (req: Request, res: Response) => {
 
 export const claimDailyReward = async (req: Request, res: Response) => {
   try {
-    const { email } = req.body;
+    const { email: rawEmail } = req.body;
 
-    if (!email) {
+    if (!rawEmail) {
       return res.status(400).json({ message: 'Email is required' });
     }
+    const email = rawEmail.trim().toLowerCase();
 
     const freeRewardUsdValues = await getFreeRewardUsdValues();
 
@@ -287,8 +290,11 @@ export const claimDailyReward = async (req: Request, res: Response) => {
       isActive: true,
     });
 
-    // 4. Fire-and-forget: credit referrer with their % cut
-    applyReferralReward(email, amount).catch(() => undefined);
+    try {
+      await applyReferralReward(email, 'daily_reward_claim');
+    } catch (referralError) {
+      console.error('[rewards] failed to apply referral reward:', referralError);
+    }
 
     res.status(200).json({
       success: true,

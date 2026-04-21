@@ -25,14 +25,25 @@ const run = async () => {
       isActive: true,
       version: 1,
     };
+    const referralRewardConfig = {
+      title: 'ReferralRewardSettings',
+      referralPercentage: 5,
+      isActive: true,
+      version: 1,
+    };
 
-    const setting = await GlobalSetting.findOneAndUpdate(
+    const dailySetting = await GlobalSetting.findOneAndUpdate(
       { title: dailyRewardsConfig.title },
       { $set: dailyRewardsConfig },
       { upsert: true, new: true }
     );
+    const referralSetting = await GlobalSetting.findOneAndUpdate(
+      { title: referralRewardConfig.title },
+      { $set: referralRewardConfig },
+      { upsert: true, new: true }
+    );
 
-    console.log(`Global settings seeded: ${setting.title}`);
+    console.log(`Global settings seeded: ${dailySetting.title}, ${referralSetting.title}`);
   } catch (error) {
     console.error('Failed to seed global settings:', error);
     process.exitCode = 1;

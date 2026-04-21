@@ -2,10 +2,12 @@ import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
 import User from '../models/User.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
+import { upload, updateProfileImage } from '../controllers/uploadController.js';
 
 const router = express.Router();
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
-const userProjection = 'uid email displayName photoURL plan lastLogin createdAt';
+const userProjection =
+  'uid email displayName name photoURL imageUrl plan lastLogin createdAt referredBy referralEarnings referralCount wallet accountType status';
 
 router.get('/me', authMiddleware, async (req, res) => {
   try {
@@ -39,14 +41,31 @@ router.get('/me', authMiddleware, async (req, res) => {
       uid: syncedUser.uid,
       email: syncedUser.email,
       displayName: syncedUser.displayName,
+      name: syncedUser.name,
       photoURL: syncedUser.photoURL,
+      imageUrl: syncedUser.imageUrl,
       plan: syncedUser.plan,
+      referredBy: syncedUser.referredBy ?? null,
+      referralEarnings: syncedUser.referralEarnings ?? 0,
+      referralCount: syncedUser.referralCount ?? 0,
       lastLogin: syncedUser.lastLogin,
       createdAt: syncedUser.createdAt,
+      wallet: syncedUser.wallet,
+      accountType: syncedUser.accountType,
+      status: syncedUser.status,
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }
 });
+
+// PUT /api/users/update-profile-image
+// Multer middleware runs first (parses multipart), then auth, then controller
+router.put(
+  '/update-profile-image',
+  authMiddleware,
+  upload.single('image'),
+  updateProfileImage
+);
 
 export default router;
