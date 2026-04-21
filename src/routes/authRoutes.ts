@@ -34,7 +34,6 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
   }
 
   try {
-    // Verify Firebase ID Token
     const decodedToken = await admin.auth().verifyIdToken(idToken);
     const { uid, email, name, picture } = decodedToken;
 
@@ -57,11 +56,14 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
         email: user.email,
         displayName: user.displayName,
         photoURL: user.photoURL,
+        referredBy: user.referredBy ?? null,
+        referralEarnings: user.referralEarnings ?? 0,
+        referralCount: user.referralCount ?? 0,
 
-        // ✅ keep both fields
+        // Keep both fields
         usdBalance: user.usdBalance,
         plan: user.plan,
-      }
+      },
     });
   } catch (error) {
     console.error('Error syncing user:', error);

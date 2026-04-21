@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import Mining from '../models/Mining.js';
 import User from '../models/User.js';
+import { applyReferralReward } from './referralController.js';
 
 const MINING_DECIMAL_PLACES = 6;
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -279,6 +280,12 @@ export const startMining = async (req: Request, res: Response) => {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
+    try {
+      await applyReferralReward(email, 'mining_start');
+    } catch (referralError) {
+      console.error('[miningController] failed to apply referral reward on start:', referralError);
+    }
+
     return res.status(200).json({ success: true, mining });
   } catch (error) {
     console.error('[miningController] startMining error:', error);
@@ -554,6 +561,12 @@ export const claimMining = async (req: Request, res: Response) => {
 
     await user.save();
     await mining.save();
+
+    try {
+      await applyReferralReward(email, 'mining_claim');
+    } catch (referralError) {
+      console.error('[miningController] failed to apply referral reward on claim:', referralError);
+    }
 
     return res.status(200).json({ success: true, mining, balance: user.usdBalance });
   } catch (error) {
