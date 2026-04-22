@@ -22,6 +22,7 @@ export interface IMining extends Document {
   miningStartTime: Date;
   currentMultiplierStartTime: Date;
   totalEarned: number;
+  previousTotalEarned: number;
   currentMiningPoints: number;
   selectedHour: number;
   selectedMiningPower: string;
@@ -62,12 +63,13 @@ const ClaimHistorySchema = new Schema(
 
 const MiningSchema: Schema = new Schema(
   {
-    email: { type: String, required: true, unique: true },
+    email: { type: String, required: true, unique: true, trim: true, lowercase: true },
     multiplier: { type: Number, default: 1 },
     status: { type: String, enum: ['mining', 'idle', 'claimed'], default: 'idle' },
     miningStartTime: { type: Date },
     currentMultiplierStartTime: { type: Date },
     totalEarned: { type: Number, default: 0 },
+    previousTotalEarned: { type: Number, default: 0 },
     currentMiningPoints: { type: Number, default: 0 },
     selectedHour: { type: Number, default: 1 },
     selectedMiningPower: { type: String, default: '0 - 0' },

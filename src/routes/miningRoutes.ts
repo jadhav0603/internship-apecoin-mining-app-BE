@@ -2,7 +2,6 @@ import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
 import {
   claimMining,
-  completeMining,
   getMiningStatus,
   getMiningWalletSummary,
   startMining,
@@ -13,8 +12,8 @@ const router = express.Router();
 
 router.post('/start', authMiddleware, startMining);
 router.post('/multiplier', authMiddleware, updateMultiplier);
-router.post('/complete', authMiddleware, completeMining);
 router.post('/claim', authMiddleware, claimMining);
+// router.post('/complete', authMiddleware, claimMining);
 router.get('/wallet-summary', authMiddleware, getMiningWalletSummary);
 router.get('/status', authMiddleware, getMiningStatus);
 

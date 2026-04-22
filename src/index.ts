@@ -82,7 +82,7 @@ const watchMiningCollection = () => {
 
       // Emit mining update to that user's room
       io.to(`mining:${doc.email}`).emit('mining_update', doc);
-      console.log(`[changeStream] emitted mining_update to mining:${doc.email}`);
+      // console.log(`[changeStream] emitted mining_update to mining:${doc.email}`);
 
       // Also broadcast leaderboard update to anyone watching the leaderboard
       try {
