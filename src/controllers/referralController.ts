@@ -357,16 +357,31 @@ export const applyReferralReward = async (
     };
   }
 
-  // Step 5: Update referralReward Collection
-  await ReferralReward.create({
-    referrer: referrerEmail,
-    invitee: inviteeEmail,
-    reward: referralReward,
-    status: 'claimed',
-    miningStartTime: mining.miningStartTime,
-    isActive: true,
-    createdAt: new Date(),
-  });
+  // Step 5: Upsert referralReward Collection
+  await ReferralReward.findOneAndUpdate(
+    { referrer: referrerEmail, invitee: inviteeEmail },
+    {
+      $set: {
+        status: 'claimed',
+        isActive: true,
+        miningStartTime: mining.miningStartTime ?? undefined,
+      },
+      $inc: {
+        reward: referralReward,
+        processedEarnings: delta,
+      },
+      $push: {
+        rewardHistory: {
+          reward: referralReward,
+          sourceAmount: delta,
+          percentage: referralPercentage,
+          trigger,
+          createdAt: new Date(),
+        },
+      },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
 
   // Step 6: Update Referrer User
   await User.updateOne(

@@ -327,7 +327,6 @@ export const claimMining = async (req: Request, res: Response) => {
       claimedAt: new Date(),
     });
     mining.claimDate = new Date();
-    mining.previousTotalEarned = round((mining.previousTotalEarned || 0) + earnedAPE);
     mining.currentMiningPoints = 0;
     mining.status = 'claimed';
     mining.isActive = false;
@@ -435,5 +434,78 @@ export const updateMultiplier = async (req: Request, res: Response) => {
   }
 };
 
-export const getMiningWalletSummary = async (_: Request, res: Response) =>
-  res.status(501).json({ message: 'Not implemented' });
+export const getMiningWalletSummary = async (req: Request, res: Response) => {
+  try {
+    const email = getEmail(req);
+    if (!email) return res.status(401).json({ message: 'Unauthorized' });
+
+    const mining = await Mining.findOne({ email });
+    if (!mining) {
+      return res.json({
+        miningTotal: 0,
+        miningHistory: [],
+        currency: 'APE',
+      });
+    }
+
+    const { apeDollarValue } = await getGlobalSettings();
+    updateMining(mining, apeDollarValue);
+
+    const livePoints = mining.currentMiningPoints || 0;
+    const claimedPoints = mining.totalEarned || 0;
+    const miningTotal = round(claimedPoints + livePoints);
+
+    // Group history by UTC date (last 7 days)
+    const historyMap = new Map<string, number>();
+    const now = new Date();
+
+    const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    // Initialize last 7 days
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+      const dateStr = d.toISOString().split('T')[0];
+      historyMap.set(dateStr, 0);
+    }
+
+    // Process claim history
+    if (mining.claimHistory && Array.isArray(mining.claimHistory)) {
+      mining.claimHistory.forEach((claim) => {
+        const d = new Date(claim.claimedAt);
+        const dateStr = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString().split('T')[0];
+        if (historyMap.has(dateStr)) {
+          historyMap.set(dateStr, historyMap.get(dateStr)! + claim.amount);
+        }
+      });
+    }
+
+    // Add live points to today's bucket
+    if (livePoints > 0) {
+      const todayStr = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString().split('T')[0];
+      if (historyMap.has(todayStr)) {
+        historyMap.set(todayStr, historyMap.get(todayStr)! + livePoints);
+      }
+    }
+
+    const miningHistory = Array.from(historyMap.entries()).map(([date, totalAmount]) => {
+      const d = new Date(date);
+      return {
+        date,
+        dayLabel: dayLabels[d.getUTCDay()],
+        totalAmount: round(totalAmount),
+      };
+    });
+
+    // Save the mining to persist the updated currentMiningPoints so consecutive calls don't recalculate everything from scratch unnecessarily, although they would give the same result. But it's read-only endpoint effectively so we don't necessarily have to save. Let's save to be safe if polling is high frequency so lastUpdated is bumped. Actually, save() could be heavy every 2 seconds. Let's just NOT save, since updateMining recalculates dynamically anyway.
+
+    return res.json({
+      miningTotal,
+      miningHistory,
+      currency: 'APE',
+    });
+
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ message: 'getMiningWalletSummary error' });
+  }
+};
