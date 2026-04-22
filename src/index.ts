@@ -13,6 +13,7 @@ import rewardRoutes from './routes/rewards.js';
 import miningRoutes from './routes/miningRoutes.js';
 import referralRoutes from './routes/referralRoutes.js';
 import leaderboardRoutes from './routes/leaderboardRoutes.js';
+import ticketRoutes from './routes/ticketRoutes.js';
 import { ensureGlobalSettings } from './services/ensureGlobalSettings.js';
 import { buildLeaderboardSnapshot } from './controllers/leaderboardController.js';
 
@@ -64,6 +65,7 @@ app.use('/api/rewards', rewardRoutes);
 app.use('/api/mining', miningRoutes);
 app.use('/api/referral', referralRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
+app.use('/api/tickets', ticketRoutes);
 
 app.get('/health', (_req, res) => {
   res.status(200).send('API is healthy');
