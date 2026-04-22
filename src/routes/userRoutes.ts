@@ -68,4 +68,36 @@ router.put(
   updateProfileImage
 );
 
+router.put('/update-profile', authMiddleware, async (req, res) => {
+  try {
+    const uid = req.user?.uid;
+    const { name } = req.body;
+
+    if (!uid) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    const updateData: any = {};
+    if (name !== undefined) {
+      updateData.name = name;
+      updateData.displayName = name; // Sync both for consistency
+    }
+
+    const user = await User.findOneAndUpdate(
+      { uid },
+      { $set: updateData },
+      { new: true, runValidators: true }
+    ).select(userProjection);
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    res.json(user);
+  } catch (error) {
+    console.error('[userRoutes] update-profile error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 export default router;

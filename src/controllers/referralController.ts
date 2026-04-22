@@ -87,6 +87,19 @@ const isMongoDuplicateError = (error: unknown): error is { code: number } =>
   (error as { code: number }).code === 11000;
 
 const getReferralPercentage = async () => {
+  // Try new structure first
+  const configByKey = await GlobalSetting.findOne({
+    key: 'REFERRAL_PERCENTAGE',
+    isActive: true,
+  })
+    .select({ value: 1, _id: 0 })
+    .lean();
+
+  if (typeof configByKey?.value === 'number') {
+    return configByKey.value;
+  }
+
+  // Fallback to old structure
   const config = await GlobalSetting.findOne({
     title: REFERRAL_SETTINGS_TITLE,
     isActive: true,
@@ -109,34 +122,17 @@ const getReferralPercentage = async () => {
 };
 
 const getTotalInviteeEarnings = async (email: string) => {
-  const [mining, dailySummary] = await Promise.all([
-    Mining.findOne({ email })
-      .select({ totalEarned: 1, currentMiningPoints: 1, _id: 0 })
-      .lean(),
-    DailyReward.aggregate<{ totalAmount: number }>([
-      {
-        $match: {
-          email,
-          status: 'claimed',
-          isActive: true,
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalAmount: { $sum: '$amount' },
-        },
-      },
-    ]),
-  ]);
+  const mining = await Mining.findOne({ email })
+    .select({ totalEarned: 1, miningStartTime: 1, _id: 0 })
+    .lean();
 
-  const minedAmount =
-    (typeof mining?.totalEarned === 'number' ? mining.totalEarned : 0) +
-    (typeof mining?.currentMiningPoints === 'number' ? mining.currentMiningPoints : 0);
-  const dailyRewardAmount =
-    typeof dailySummary[0]?.totalAmount === 'number' ? dailySummary[0].totalAmount : 0;
+  const minedAmount = typeof mining?.totalEarned === 'number' ? mining.totalEarned : 0;
+  const miningStartTime = mining?.miningStartTime ?? null;
 
-  return roundReferralAmount(minedAmount + dailyRewardAmount);
+  return {
+    totalMinedAmount: roundReferralAmount(minedAmount),
+    miningStartTime,
+  };
 };
 
 const syncReferrerReferralSummary = async (referrerEmail: string) => {
@@ -154,7 +150,14 @@ const syncReferrerReferralSummary = async (referrerEmail: string) => {
       $group: {
         _id: null,
         referralEarnings: { $sum: '$reward' },
-        referralCount: { $sum: 1 },
+        referralCount: { $addToSet: '$invitee' },
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        referralEarnings: 1,
+        referralCount: { $size: '$referralCount' },
       },
     },
   ]);
@@ -212,14 +215,14 @@ const buildReferralStats = async (email: string): Promise<ReferralStatsResponse>
               $group: {
                 _id: null,
                 referralEarnings: { $sum: '$reward' },
-                referralCount: { $sum: 1 },
+                invitees: { $addToSet: '$invitee' },
               },
             },
             {
               $project: {
                 _id: 0,
                 referralEarnings: 1,
-                referralCount: 1,
+                referralCount: { $size: '$invitees' },
               },
             },
           ],
@@ -288,8 +291,10 @@ export const applyReferralReward = async (
   attempt = 0
 ): Promise<ApplyReferralRewardResult> => {
   const inviteeEmail = normalizeEmail(email);
+  
+  // Step 1: Check Referral
   const invitee = await User.findOne({ email: inviteeEmail })
-    .select({ referredBy: 1, _id: 0 })
+    .select({ referredBy: 1, email: 1, _id: 0 })
     .lean();
 
   if (!invitee?.referredBy) {
@@ -303,136 +308,92 @@ export const applyReferralReward = async (
 
   const referrerEmail = normalizeEmail(invitee.referredBy);
 
-  if (referrerEmail === inviteeEmail) {
-    return {
-      applied: false,
-      rewardAmount: 0,
-      totalUserEarnings: 0,
-      referralPercentage: 0,
-    };
-  }
-
-  const referrerExists = await User.exists({ email: referrerEmail });
-  if (!referrerExists) {
-    return {
-      applied: false,
-      rewardAmount: 0,
-      totalUserEarnings: 0,
-      referralPercentage: 0,
-    };
-  }
-
-  const [referralPercentage, totalUserEarnings] = await Promise.all([
-    getReferralPercentage(),
-    getTotalInviteeEarnings(inviteeEmail),
-  ]);
-
-  if (referralPercentage <= 0 || totalUserEarnings <= 0) {
-    return {
-      applied: false,
-      rewardAmount: 0,
-      totalUserEarnings,
-      referralPercentage,
-    };
-  }
-
-  const existingReward = await ReferralReward.findOne({
-    invitee: inviteeEmail,
-    referrer: referrerEmail,
-  })
-    .select({ _id: 1, processedEarnings: 1 })
+  // Step 2: Calculate Mining Delta (Done in caller, passed here or fetched here)
+  const mining = await Mining.findOne({ email: inviteeEmail })
+    .select({ totalEarned: 1, previousTotalEarned: 1, miningStartTime: 1, _id: 0 })
     .lean();
 
-  const processedEarnings = roundReferralAmount(existingReward?.processedEarnings ?? 0);
-  const deltaEarnings = roundReferralAmount(totalUserEarnings - processedEarnings);
-
-  if (deltaEarnings <= 0) {
+  if (!mining) {
     return {
       applied: false,
       rewardAmount: 0,
-      totalUserEarnings,
+      totalUserEarnings: 0,
+      referralPercentage: 0,
+    };
+  }
+
+  const delta = roundReferralAmount((mining.totalEarned ?? 0) - (mining.previousTotalEarned ?? 0));
+
+  if (delta <= 0) {
+    return {
+      applied: false,
+      rewardAmount: 0,
+      totalUserEarnings: mining.totalEarned,
+      referralPercentage: 0,
+    };
+  }
+
+  // Step 3: Get Referral Percentage (Dynamic)
+  const referralPercentage = await getReferralPercentage();
+
+  if (referralPercentage <= 0) {
+    return {
+      applied: false,
+      rewardAmount: 0,
+      totalUserEarnings: mining.totalEarned,
       referralPercentage,
     };
   }
 
-  const rewardAmount = roundReferralAmount(
-    (deltaEarnings * referralPercentage) / 100
+  // Step 4: Calculate Referral Reward
+  const referralReward = roundReferralAmount((delta * referralPercentage) / 100);
+
+  if (referralReward <= 0) {
+    return {
+      applied: false,
+      rewardAmount: 0,
+      totalUserEarnings: mining.totalEarned,
+      referralPercentage,
+    };
+  }
+
+  // Step 5: Update referralReward Collection
+  await ReferralReward.create({
+    referrer: referrerEmail,
+    invitee: inviteeEmail,
+    reward: referralReward,
+    status: 'claimed',
+    miningStartTime: mining.miningStartTime,
+    isActive: true,
+    createdAt: new Date(),
+  });
+
+  // Step 6: Update Referrer User
+  await User.updateOne(
+    { email: referrerEmail },
+    {
+      $inc: {
+        referralEarnings: referralReward,
+      },
+    }
   );
 
-  if (rewardAmount <= 0) {
-    return {
-      applied: false,
-      rewardAmount: 0,
-      totalUserEarnings,
-      referralPercentage,
-    };
-  }
-
-  const now = new Date();
-  const rewardHistoryEntry = {
-    reward: rewardAmount,
-    sourceAmount: deltaEarnings,
-    percentage: referralPercentage,
-    trigger,
-    createdAt: now,
-  };
-
-  if (!existingReward?._id) {
-    try {
-      await ReferralReward.create({
-        referrer: referrerEmail,
-        invitee: inviteeEmail,
-        reward: rewardAmount,
-        processedEarnings: totalUserEarnings,
-        status: 'claimed',
-        isActive: true,
-        rewardHistory: [rewardHistoryEntry],
-      });
-    } catch (error) {
-      if (isMongoDuplicateError(error) && attempt < MAX_RETRY_ATTEMPTS) {
-        return applyReferralReward(inviteeEmail, trigger, attempt + 1);
-      }
-
-      throw error;
-    }
-  } else {
-    const updateResult = await ReferralReward.updateOne(
-      {
-        _id: existingReward._id,
-        processedEarnings,
+  // Step 7: Save Delta Reference (Update mining doc - handled by caller or here)
+  await Mining.updateOne(
+    { email: inviteeEmail },
+    {
+      $set: {
+        previousTotalEarned: mining.totalEarned,
       },
-      {
-        $inc: { reward: rewardAmount },
-        $set: {
-          processedEarnings: totalUserEarnings,
-          status: 'claimed',
-          isActive: true,
-          updatedAt: now,
-        },
-        $push: { rewardHistory: rewardHistoryEntry },
-      }
-    );
-
-    if (updateResult.modifiedCount === 0) {
-      if (attempt < MAX_RETRY_ATTEMPTS) {
-        return applyReferralReward(inviteeEmail, trigger, attempt + 1);
-      }
-
-      return {
-        applied: false,
-        rewardAmount: 0,
-        totalUserEarnings,
-        referralPercentage,
-      };
     }
-  }
+  );
 
   await syncReferrerReferralSummary(referrerEmail);
 
   return {
     applied: true,
-    rewardAmount,
-    totalUserEarnings,
+    rewardAmount: referralReward,
+    totalUserEarnings: mining.totalEarned,
     referralPercentage,
   };
 };
