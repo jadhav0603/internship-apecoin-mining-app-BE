@@ -14,6 +14,7 @@ import miningRoutes from './routes/miningRoutes.js';
 import referralRoutes from './routes/referralRoutes.js';
 import leaderboardRoutes from './routes/leaderboardRoutes.js';
 import ticketRoutes from './routes/ticketRoutes.js';
+import transactionRoutes from './routes/transactionRoutes.js';
 import { ensureGlobalSettings } from './services/ensureGlobalSettings.js';
 import { buildLeaderboardSnapshot } from './controllers/leaderboardController.js';
 
@@ -64,6 +65,7 @@ app.use('/api/users', userRoutes); // alias for /api/users/update-profile-image
 app.use('/api/rewards', rewardRoutes);
 app.use('/api/mining', miningRoutes);
 app.use('/api/referral', referralRoutes);
+app.use('/api/transactions', transactionRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/tickets', ticketRoutes);
 
