@@ -8,6 +8,7 @@ import { applyReferralReward } from './referralController.js';
 const MINING_DECIMAL_PLACES = 6;
 
 const round = (n: number) => Number(n.toFixed(MINING_DECIMAL_PLACES));
+const toUtcDateString = (date: Date) => date.toISOString().slice(0, 10);
 
 const getEmail = (req: Request) =>
   req.user?.email?.trim().toLowerCase() || null;
@@ -202,6 +203,11 @@ const updateMining = (mining: IMining, apeDollarValue: number) => {
 export const startMining = async (req: Request, res: Response) => {
   try {
     const email = getEmail(req);
+    console.log('[mining] startMining called:', {
+      email,
+      body: req.body,
+      mongoReadyState: Mining.db.readyState,
+    });
     if (!email) return res.status(401).json({ message: 'Unauthorized' });
 
     const { 
@@ -248,6 +254,13 @@ export const startMining = async (req: Request, res: Response) => {
       { upsert: true, new: true }
     );
 
+    console.log('[mining] startMining write successful:', {
+      id: mining?._id,
+      email: mining?.email,
+      status: mining?.status,
+      selectedHour: mining?.selectedHour,
+    });
+
     res.json({
       success: true,
       apeDollarValue,
@@ -255,7 +268,7 @@ export const startMining = async (req: Request, res: Response) => {
     });
 
   } catch (e) {
-    console.error(e);
+    console.error('[mining] startMining error:', e);
     res.status(500).json({ message: 'startMining error' });
   }
 };
@@ -298,6 +311,7 @@ export const getMiningStatus = async (req: Request, res: Response) => {
 export const claimMining = async (req: Request, res: Response) => {
   try {
     const email = getEmail(req);
+    console.log('[mining] claimMining called for:', email);
     if (!email) return res.status(401).json({ message: 'Unauthorized' });
 
     const mining = await Mining.findOne({ email });
@@ -333,6 +347,13 @@ export const claimMining = async (req: Request, res: Response) => {
 
     await user.save();
     await mining.save();
+    console.log('[mining] claimMining saved user and mining:', {
+      userId: user._id,
+      miningId: mining._id,
+      earnedAPE,
+      earnedUSD,
+      updatedBalance: user.usdBalance,
+    });
 
     await applyReferralReward(email, 'mining_claim');
 
@@ -346,7 +367,7 @@ export const claimMining = async (req: Request, res: Response) => {
     });
 
   } catch (e) {
-    console.error(e);
+    console.error('[mining] claimMining error:', e);
     res.status(500).json({ message: 'claim error' });
   }
 };
@@ -464,7 +485,7 @@ export const getMiningWalletSummary = async (req: Request, res: Response) => {
     // Initialize last 7 days
     for (let i = 6; i >= 0; i--) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = toUtcDateString(d);
       historyMap.set(dateStr, 0);
     }
 
@@ -472,7 +493,9 @@ export const getMiningWalletSummary = async (req: Request, res: Response) => {
     if (mining.claimHistory && Array.isArray(mining.claimHistory)) {
       mining.claimHistory.forEach((claim) => {
         const d = new Date(claim.claimedAt);
-        const dateStr = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString().split('T')[0];
+        const dateStr = toUtcDateString(
+          new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+        );
         if (historyMap.has(dateStr)) {
           historyMap.set(dateStr, historyMap.get(dateStr)! + claim.amount);
         }
@@ -481,7 +504,9 @@ export const getMiningWalletSummary = async (req: Request, res: Response) => {
 
     // Add live points to today's bucket
     if (livePoints > 0) {
-      const todayStr = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString().split('T')[0];
+      const todayStr = toUtcDateString(
+        new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+      );
       if (historyMap.has(todayStr)) {
         historyMap.set(todayStr, historyMap.get(todayStr)! + livePoints);
       }

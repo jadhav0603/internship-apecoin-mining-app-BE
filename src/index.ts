@@ -58,6 +58,19 @@ io.on('connection', (socket) => {
 app.use(helmet());
 app.use(cors());
 app.use(express.json());
+app.use((req, _res, next) => {
+  const bodyKeys =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? Object.keys(req.body as Record<string, unknown>)
+      : [];
+
+  console.log(
+    `[http] ${req.method} ${req.originalUrl} | mongoReadyState=${mongoose.connection.readyState} | authHeader=${Boolean(
+      req.headers.authorization
+    )} | bodyKeys=${bodyKeys.join(',') || 'none'}`
+  );
+  next();
+});
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 app.use('/api/auth', authRoutes);
@@ -73,6 +86,11 @@ app.use('/api/tickets', ticketRoutes);
 
 app.get('/health', (_req, res) => {
   res.status(200).send('API is healthy');
+});
+
+app.use((req, res) => {
+  console.warn(`[http] route not found: ${req.method} ${req.originalUrl}`);
+  res.status(404).json({ message: 'Route not found' });
 });
 
 // ─── MongoDB Change Stream (watch Mining collection) ─────────────────────────

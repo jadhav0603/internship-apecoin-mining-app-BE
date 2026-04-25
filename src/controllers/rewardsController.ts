@@ -245,11 +245,17 @@ export const getRewardsHistory = async (req: Request, res: Response) => {
 export const claimDailyReward = async (req: Request, res: Response) => {
   try {
     const { email: rawEmail } = req.body;
+    console.log('[rewards] claimDailyReward request body:', {
+      hasEmail: Boolean(rawEmail),
+      mongoReadyState: DailyReward.db.readyState,
+    });
 
     if (!rawEmail) {
+      console.warn('[rewards] claimDailyReward rejected: email missing');
       return res.status(400).json({ message: 'Email is required' });
     }
     const email = rawEmail.trim().toLowerCase();
+    console.log('[rewards] normalized claim email:', email);
 
     const freeRewardUsdValues = await getFreeRewardUsdValues();
 
@@ -261,6 +267,7 @@ export const claimDailyReward = async (req: Request, res: Response) => {
       const lastClaimDate = new Date(lastClaim.claimedAt);
 
       if (isSameUtcDay(now, lastClaimDate)) {
+        console.warn('[rewards] claim blocked: already claimed today for', email);
         return res.status(400).json({ message: 'Already claimed today' });
       }
 
@@ -281,13 +288,20 @@ export const claimDailyReward = async (req: Request, res: Response) => {
     const amount = convertUsdToApeCoins(usdAmount);
 
     // 3. Save record in dailyRewards
-    await DailyReward.create({
+    const rewardRecord = await DailyReward.create({
       email,
       day,
       amount,
       status: 'claimed',
       claimedAt: now,
       isActive: true,
+    });
+    console.log('[rewards] reward saved successfully:', {
+      id: rewardRecord._id,
+      email: rewardRecord.email,
+      day: rewardRecord.day,
+      amount: rewardRecord.amount,
+      claimedAt: rewardRecord.claimedAt,
     });
 
     res.status(200).json({
@@ -299,7 +313,7 @@ export const claimDailyReward = async (req: Request, res: Response) => {
       message: 'Reward claimed successfully',
     });
   } catch (error) {
-    console.error('Error claiming reward from history:', error);
+    console.error('[rewards] Error claiming reward from history:', error);
     res.status(500).json({ message: 'Server error', error });
   }
 };

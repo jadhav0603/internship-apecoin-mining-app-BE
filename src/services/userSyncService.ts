@@ -32,10 +32,20 @@ export const syncFirebaseUser = async (
   identity: FirebaseUserIdentity
 ): Promise<IUser> => {
   const normalizedEmail = normalizeEmail(identity.email);
+  console.log('[userSync] sync requested for:', {
+    uid: identity.uid,
+    email: normalizedEmail,
+  });
 
   let user = await User.findOne({
     $or: [{ uid: identity.uid }, { email: normalizedEmail }],
   });
+
+  console.log(
+    '[userSync] existing user found:',
+    Boolean(user),
+    user ? { id: user._id, uid: user.uid, email: user.email } : null
+  );
 
   if (!user) {
     user = new User({
@@ -45,9 +55,17 @@ export const syncFirebaseUser = async (
       photoURL: identity.photoURL ?? undefined,
       lastLogin: new Date(),
     });
+    console.log('[userSync] creating new user document');
   } else {
     applyFirebaseIdentity(user, identity);
+    console.log('[userSync] updating existing user document');
   }
 
-  return user.save();
+  const savedUser = await user.save();
+  console.log('[userSync] user saved successfully:', {
+    id: savedUser._id,
+    uid: savedUser.uid,
+    email: savedUser.email,
+  });
+  return savedUser;
 };

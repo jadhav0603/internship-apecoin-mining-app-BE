@@ -45,9 +45,13 @@ export const handleRequestWithdraw = async (req: Request, res: Response) => {
 
 export const handleGetWithdrawList = async (req: Request, res: Response) => {
   try {
+    const rawStatus = Array.isArray(req.query?.status)
+      ? req.query.status[0]
+      : req.query?.status;
+
     const withdrawList = await getWithdrawList({
       userId: getRequestUserId(req),
-      status: req.query?.status as 'pending' | 'paid' | undefined,
+      ...(rawStatus ? { status: rawStatus as 'pending' | 'paid' } : {}),
     });
 
     return res.status(200).json({
@@ -62,7 +66,8 @@ export const handleGetWithdrawList = async (req: Request, res: Response) => {
 
 export const handleGetWithdrawById = async (req: Request, res: Response) => {
   try {
-    const withdraw = await getWithdrawById(req.params.id, getRequestUserId(req));
+    const withdrawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const withdraw = await getWithdrawById(withdrawId ?? '', getRequestUserId(req));
 
     return res.status(200).json({
       success: true,
@@ -76,10 +81,13 @@ export const handleGetWithdrawById = async (req: Request, res: Response) => {
 
 export const handleUpdateWithdrawStatus = async (req: Request, res: Response) => {
   try {
+    const withdrawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const nextStatus = Array.isArray(req.body?.status) ? req.body.status[0] : req.body?.status;
+
     const withdraw = await updateWithdrawStatus({
       userId: getRequestUserId(req),
-      id: req.params.id,
-      status: req.body?.status,
+      id: withdrawId ?? '',
+      status: nextStatus as 'pending' | 'paid',
     });
 
     return res.status(200).json({

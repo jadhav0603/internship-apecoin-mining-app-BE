@@ -27,8 +27,10 @@ const isFirebaseAuthError = (
  */
 router.post('/sync', async (req: Request, res: Response): Promise<void> => {
   const { idToken } = req.body;
+  console.log('[auth/sync] request received');
 
   if (!idToken) {
+    console.warn('[auth/sync] missing idToken in request body');
     res.status(400).json({ message: 'ID Token is required' });
     return;
   }
@@ -38,6 +40,7 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
     const { uid, email, name, picture } = decodedToken;
 
     if (!email) {
+      console.warn('[auth/sync] decoded token missing email');
       res.status(400).json({ message: 'Email not found in token' });
       return;
     }
@@ -47,6 +50,11 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
       email,
       displayName: name,
       photoURL: picture,
+    });
+
+    console.log('[auth/sync] sync completed successfully for:', {
+      uid: user.uid,
+      email: user.email,
     });
 
     res.status(200).json({
@@ -66,7 +74,7 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
       },
     });
   } catch (error) {
-    console.error('Error syncing user:', error);
+    console.error('[auth/sync] Error syncing user:', error);
 
     if (isFirebaseAuthError(error)) {
       res.status(401).json({ message: 'Invalid or expired token' });

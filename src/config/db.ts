@@ -63,6 +63,13 @@ const buildHelpfulError = (lastError: unknown, candidates: string[]) => {
 const connectDB = async () => {
   const candidates = getConnectionCandidates();
 
+  console.log('[db] connectDB called');
+  console.log('[db] MONGO_URI present:', Boolean(process.env.MONGO_URI?.trim()));
+  console.log(
+    '[db] connection candidates:',
+    candidates.map(sanitizeMongoUri)
+  );
+
   if (candidates.length === 0) {
     throw new Error('MONGO_URI is not set in environment variables');
   }
@@ -71,6 +78,7 @@ const connectDB = async () => {
 
   for (const mongoUri of candidates) {
     try {
+      console.log('[db] attempting connection:', sanitizeMongoUri(mongoUri));
       const conn = await mongoose.connect(mongoUri, {
         dbName: process.env.MONGO_DB_NAME || DEFAULT_DB_NAME,
         family: 4, // from user1 (important for IPv4 fix)
@@ -80,6 +88,7 @@ const connectDB = async () => {
       console.log(
         `MongoDB Connected: ${conn.connection.host}/${conn.connection.name}`
       );
+      console.log('[db] readyState after connect:', conn.connection.readyState);
 
       if (mongoUri !== candidates[0]) {
         console.warn(
