@@ -34,7 +34,9 @@ export const getTransactionHistory = async (req: Request, res: Response) => {
           createdDate: 1,
         }),
       ReferralReward.find({
-        $or: [{ referrer: email }, { invitee: email }],
+        // Referral rewards belong only to the referrer and should not appear
+        // as credited transactions for the invited user.
+        referrer: email,
       })
         .select({
           invitee: 1,
