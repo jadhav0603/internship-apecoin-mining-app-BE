@@ -31,17 +31,30 @@ export const ensureGlobalSettings = async () => {
       isActive: true,
       version: 1,
     };
+    
+    const coreSettingsConfig = {
+      title: 'GlobalCoreSettings',
+      apeDollarValue: 0.1,
+      miningMultipliers: [1, 2, 4, 8, 10, 15, 20, 25],
+      isActive: true,
+      version: 1,
+    };
 
     // Use findOneAndUpdate with upsert: true for atomicity and idempotency
     await Promise.all([
       GlobalSetting.findOneAndUpdate(
         { title: dailyRewardsConfig.title },
-        { $setOnInsert: dailyRewardsConfig },
+        { $set: dailyRewardsConfig },
         { upsert: true, new: true }
       ),
       GlobalSetting.findOneAndUpdate(
         { title: referralRewardConfig.title },
-        { $setOnInsert: referralRewardConfig },
+        { $set: referralRewardConfig },
+        { upsert: true, new: true }
+      ),
+      GlobalSetting.findOneAndUpdate(
+        { title: coreSettingsConfig.title },
+        { $set: coreSettingsConfig },
         { upsert: true, new: true }
       ),
     ]);

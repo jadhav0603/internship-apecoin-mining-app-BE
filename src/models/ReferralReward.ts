@@ -23,6 +23,7 @@ export interface IReferralReward extends Document {
   status: 'claimed';
   isActive: boolean;
   rewardHistory: IReferralRewardHistoryEntry[];
+  miningStartTime?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -57,11 +58,12 @@ const ReferralRewardSchema = new Schema(
     status: { type: String, default: 'claimed' },
     isActive: { type: Boolean, default: true },
     rewardHistory: { type: [ReferralRewardHistorySchema], default: [] },
+    miningStartTime: { type: Date },
   },
   { timestamps: true }
 );
 
-ReferralRewardSchema.index({ invitee: 1, referrer: 1 }, { unique: true });
+ReferralRewardSchema.index({ invitee: 1, referrer: 1 });
 ReferralRewardSchema.index({ referrer: 1, createdAt: -1 });
 ReferralRewardSchema.index({ invitee: 1 });
 

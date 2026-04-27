@@ -290,12 +290,6 @@ export const claimDailyReward = async (req: Request, res: Response) => {
       isActive: true,
     });
 
-    try {
-      await applyReferralReward(email, 'daily_reward_claim');
-    } catch (referralError) {
-      console.error('[rewards] failed to apply referral reward:', referralError);
-    }
-
     res.status(200).json({
       success: true,
       day,
