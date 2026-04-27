@@ -1,12 +1,10 @@
 import mongoose from 'mongoose';
-import DailyReward from '../models/DailyReward.js';
-import Mining from '../models/Mining.js';
-import ReferralReward from '../models/ReferralReward.js';
 import Withdraw, {
   type IWithdraw,
   type IWithdrawBreakdown,
   type WithdrawStatus,
 } from '../models/Withdraw.js';
+import { getWalletBalanceSummary } from './walletService.js';
 
 export class WithdrawServiceError extends Error {
   statusCode: number;
@@ -125,50 +123,12 @@ const buildValidationError = (error: unknown) => {
 };
 
 const getWithdrawBreakdown = async (email: string): Promise<IWithdrawBreakdown> => {
-  const [mining, dailyRewardSummary, referralSummary] = await Promise.all([
-    Mining.findOne({ email })
-      .select({ totalEarned: 1, currentMiningPoints: 1, _id: 0 })
-      .lean(),
-    DailyReward.aggregate<{ totalRewards: number }>([
-      {
-        $match: {
-          email,
-          isActive: true,
-          status: 'claimed',
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalRewards: { $sum: '$amount' },
-        },
-      },
-    ]),
-    ReferralReward.aggregate<{ totalReferral: number }>([
-      {
-        $match: {
-          referrer: email,
-          isActive: true,
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalReferral: { $sum: '$reward' },
-        },
-      },
-    ]),
-  ]);
-
-  const miningTotal = roundAmount(
-    (typeof mining?.totalEarned === 'number' ? mining.totalEarned : 0) +
-      (typeof mining?.currentMiningPoints === 'number' ? mining.currentMiningPoints : 0)
-  );
+  const walletSummary = await getWalletBalanceSummary(email);
 
   return {
-    mining: miningTotal,
-    referral: roundAmount(referralSummary[0]?.totalReferral ?? 0),
-    rewards: roundAmount(dailyRewardSummary[0]?.totalRewards ?? 0),
+    mining: walletSummary.miningBalance,
+    referral: walletSummary.referralBalance,
+    rewards: walletSummary.rewardsBalance,
   };
 };
 
@@ -180,7 +140,17 @@ export const requestWithdraw = async (
   const amount = assertValidAmount(input.amount);
 
   const now = new Date();
-  const breakdown = await getWithdrawBreakdown(email);
+  const [breakdown, walletSummary] = await Promise.all([
+    getWithdrawBreakdown(email),
+    getWalletBalanceSummary(email),
+  ]);
+
+  if (amount > walletSummary.walletBalance) {
+    throw new WithdrawServiceError(
+      `Requested withdraw amount exceeds available wallet balance of ${walletSummary.walletBalance.toFixed(6)} APE.`,
+      400,
+    );
+  }
 
   try {
     const withdraw = new Withdraw({

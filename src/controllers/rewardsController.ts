@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import DailyReward from '../models/DailyReward.js';
 import GlobalSetting from '../models/GlobalSetting.js';
-import { applyReferralReward } from './referralController.js';
+import { getWalletBalanceSummary } from '../services/walletService.js';
 
 const DEFAULT_FREE_REWARD_USD_VALUES = [0.0012, 0.001533, 0.0018667, 0.002, 0.0025333, 0.0030667, 0.0032];
 const DAILY_REWARD_CONFIG_TITLE = 'DailyRewardsConstantValues';
@@ -290,12 +290,14 @@ export const claimDailyReward = async (req: Request, res: Response) => {
       isActive: true,
     });
 
+    const walletSummary = await getWalletBalanceSummary(email);
+
     res.status(200).json({
       success: true,
       day,
       amount: formatRewardAmount(amount),
       awardedAmount: amount,
-      currency: 'APE',
+      ...walletSummary,
       message: 'Reward claimed successfully',
     });
   } catch (error) {

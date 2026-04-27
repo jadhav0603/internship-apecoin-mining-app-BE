@@ -54,7 +54,7 @@ export const mapMiningTransactions = (mining: IMining | null): TransactionItem[]
     return [];
   }
 
-  const claimedTransactions = (mining.claimHistory ?? []).map(
+  return (mining.claimHistory ?? []).map(
     (claim: IClaimHistory, index: number): TransactionItem => ({
       id: buildTransactionId('mining', String(mining._id), 'claim', index),
       type: 'mining',
@@ -65,23 +65,6 @@ export const mapMiningTransactions = (mining: IMining | null): TransactionItem[]
       isCredit: true,
     })
   );
-
-  if ((mining.currentMiningPoints ?? 0) <= 0) {
-    return claimedTransactions;
-  }
-
-  return [
-    ...claimedTransactions,
-    {
-      id: buildTransactionId('mining', String(mining._id), 'pending'),
-      type: 'mining',
-      title: 'Mining Reward',
-      amount: roundAmount(mining.currentMiningPoints ?? 0),
-      status: 'pending',
-      date: getSafeDate(mining.lastUpdated ?? mining.createdDate ?? mining.claimDate),
-      isCredit: true,
-    },
-  ];
 };
 
 export const mapReferralTransactions = (

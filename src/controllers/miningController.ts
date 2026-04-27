@@ -4,6 +4,7 @@ import type { IMining } from '../models/Mining.js';
 import User from '../models/User.js';
 import GlobalSetting from '../models/GlobalSetting.js';
 import { applyReferralReward } from './referralController.js';
+import { getWalletBalanceSummary } from '../services/walletService.js';
 
 const MINING_DECIMAL_PLACES = 6;
 
@@ -336,12 +337,15 @@ export const claimMining = async (req: Request, res: Response) => {
 
     await applyReferralReward(email, 'mining_claim');
 
+    const walletSummary = await getWalletBalanceSummary(email);
+
     res.json({
       success: true,
       earnedAPE,
       earnedUSD,
-      balance: user.usdBalance,
+      balance: walletSummary.walletBalance,
       apeDollarValue,
+      ...walletSummary,
       ...buildMiningStatusPayload(mining, apeDollarValue, miningMultipliers),
     });
 
@@ -463,6 +467,8 @@ export const getMiningWalletSummary = async (req: Request, res: Response) => {
       });
     }
 
+    const toUtcDateKey = (date: Date) => date.toISOString().split('T')[0] ?? '';
+
     const { apeDollarValue } = await getGlobalSettings();
     updateMining(mining, apeDollarValue);
 
@@ -479,7 +485,7 @@ export const getMiningWalletSummary = async (req: Request, res: Response) => {
     // Initialize last 7 days
     for (let i = 6; i >= 0; i--) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = toUtcDateKey(d);
       historyMap.set(dateStr, 0);
     }
 
@@ -487,7 +493,9 @@ export const getMiningWalletSummary = async (req: Request, res: Response) => {
     if (mining.claimHistory && Array.isArray(mining.claimHistory)) {
       mining.claimHistory.forEach((claim) => {
         const d = new Date(claim.claimedAt);
-        const dateStr = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString().split('T')[0];
+        const dateStr = toUtcDateKey(
+          new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+        );
         if (historyMap.has(dateStr)) {
           historyMap.set(dateStr, historyMap.get(dateStr)! + claim.amount);
         }
@@ -496,7 +504,9 @@ export const getMiningWalletSummary = async (req: Request, res: Response) => {
 
     // Add live points to today's bucket
     if (livePoints > 0) {
-      const todayStr = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString().split('T')[0];
+      const todayStr = toUtcDateKey(
+        new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+      );
       if (historyMap.has(todayStr)) {
         historyMap.set(todayStr, historyMap.get(todayStr)! + livePoints);
       }

@@ -9,6 +9,10 @@ import {
 
 const getRequestUserId = (req: Request) => req.user?.uid?.trim() || '';
 const getRequestEmail = (req: Request) => req.user?.email?.trim().toLowerCase() || '';
+const getRouteId = (value: string | string[] | undefined) =>
+  typeof value === 'string' ? value : '';
+const getWithdrawStatus = (value: unknown) =>
+  value === 'pending' || value === 'paid' ? value : undefined;
 
 const sendErrorResponse = (res: Response, error: unknown, fallbackMessage: string) => {
   if (error instanceof WithdrawServiceError) {
@@ -45,10 +49,11 @@ export const handleRequestWithdraw = async (req: Request, res: Response) => {
 
 export const handleGetWithdrawList = async (req: Request, res: Response) => {
   try {
-    const withdrawList = await getWithdrawList({
-      userId: getRequestUserId(req),
-      status: req.query?.status as 'pending' | 'paid' | undefined,
-    });
+    const userId = getRequestUserId(req);
+    const status = getWithdrawStatus(req.query?.status);
+    const withdrawList = await getWithdrawList(
+      status ? { userId, status } : { userId }
+    );
 
     return res.status(200).json({
       success: true,
@@ -62,7 +67,10 @@ export const handleGetWithdrawList = async (req: Request, res: Response) => {
 
 export const handleGetWithdrawById = async (req: Request, res: Response) => {
   try {
-    const withdraw = await getWithdrawById(req.params.id, getRequestUserId(req));
+    const withdraw = await getWithdrawById(
+      getRouteId(req.params.id),
+      getRequestUserId(req),
+    );
 
     return res.status(200).json({
       success: true,
@@ -78,7 +86,7 @@ export const handleUpdateWithdrawStatus = async (req: Request, res: Response) =>
   try {
     const withdraw = await updateWithdrawStatus({
       userId: getRequestUserId(req),
-      id: req.params.id,
+      id: getRouteId(req.params.id),
       status: req.body?.status,
     });
 
