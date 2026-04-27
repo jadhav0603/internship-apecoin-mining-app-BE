@@ -7,6 +7,7 @@ import ReferralReward, {
 } from '../models/ReferralReward.js';
 import User from '../models/User.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
+import { getWalletBalanceSummary } from '../services/walletService.js';
 
 const REFERRAL_SETTINGS_TITLE = 'ReferralRewardSettings';
 const REFERRAL_DECIMAL_PLACES = 6;
@@ -501,6 +502,8 @@ export const applyReferral = async (req: Request, res: Response) => {
       resolveApplyTrigger(req.body?.source)
     );
 
+    const walletSummary = await getWalletBalanceSummary(email);
+
     return res.status(200).json({
       success: true,
       referredBy: referralEmail,
@@ -508,6 +511,7 @@ export const applyReferral = async (req: Request, res: Response) => {
       reward: referralResult.rewardAmount,
       totalUserEarnings: referralResult.totalUserEarnings,
       referralPercentage: referralResult.referralPercentage,
+      ...walletSummary,
     });
   } catch (error) {
     console.error('[referral] applyReferral error:', error);

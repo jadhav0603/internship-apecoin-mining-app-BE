@@ -2,12 +2,13 @@ import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
 import User from '../models/User.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
+import { getWalletBalanceSummary } from '../services/walletService.js';
 import { upload, updateProfileImage } from '../controllers/uploadController.js';
 
 const router = express.Router();
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const userProjection =
-  'uid email displayName name photoURL imageUrl plan lastLogin createdAt referredBy referralEarnings referralCount wallet accountType status';
+  'uid email displayName name photoURL imageUrl plan lastLogin createdAt referredBy referralEarnings referralCount wallet accountType status usdBalance';
 
 router.get('/me', authMiddleware, async (req, res) => {
   try {
@@ -27,7 +28,11 @@ router.get('/me', authMiddleware, async (req, res) => {
     }
 
     if (user) {
-      return res.json(user);
+      const walletSummary = await getWalletBalanceSummary(user.email);
+      return res.json({
+        ...user,
+        ...walletSummary,
+      });
     }
 
     const syncedUser = await syncFirebaseUser({
@@ -36,6 +41,8 @@ router.get('/me', authMiddleware, async (req, res) => {
       displayName: req.user?.name,
       photoURL: req.user?.picture,
     });
+
+    const walletSummary = await getWalletBalanceSummary(syncedUser.email);
 
     res.json({
       uid: syncedUser.uid,
@@ -53,6 +60,8 @@ router.get('/me', authMiddleware, async (req, res) => {
       wallet: syncedUser.wallet,
       accountType: syncedUser.accountType,
       status: syncedUser.status,
+      usdBalance: syncedUser.usdBalance ?? 0,
+      ...walletSummary,
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });

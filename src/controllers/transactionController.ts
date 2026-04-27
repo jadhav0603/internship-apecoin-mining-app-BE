@@ -34,7 +34,7 @@ export const getTransactionHistory = async (req: Request, res: Response) => {
           createdDate: 1,
         }),
       ReferralReward.find({
-        $or: [{ referrer: email }, { invitee: email }],
+        referrer: email,
       })
         .select({
           invitee: 1,
