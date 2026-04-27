@@ -384,6 +384,21 @@ export const updateMultiplier = async (req: Request, res: Response) => {
     const now = new Date();
     const previousMultiplier = mining.multiplier || 1;
 
+    // ✅ STEP: ENFORCE STEP-BY-STEP UPGRADE
+    // Find current index in global multipliers
+    const currentIndex = miningMultipliers.indexOf(previousMultiplier);
+    const nextIndex = miningMultipliers.indexOf(nextMultiplier);
+
+    if (nextIndex === -1) {
+      return res.status(400).json({ message: 'Invalid multiplier level' });
+    }
+
+    if (nextIndex > currentIndex + 1) {
+      return res.status(400).json({ 
+        message: 'You must upgrade step-by-step. Cannot skip levels.' 
+      });
+    }
+
     if (previousMultiplier !== nextMultiplier) {
       const currentHistory =
         mining.multiplierHistory?.[mining.multiplierHistory.length - 1] || null;
