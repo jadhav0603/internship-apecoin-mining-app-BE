@@ -52,6 +52,17 @@ const roundReferralAmount = (amount: number) =>
 const getRequestEmail = (req: Request) =>
   req.user?.email ? normalizeEmail(req.user.email) : null;
 
+const isReciprocalReferral = (
+  inviteeEmail: string,
+  referrerReferredBy?: string | null
+) => {
+  if (!referrerReferredBy) {
+    return false;
+  }
+
+  return normalizeEmail(referrerReferredBy) === inviteeEmail;
+};
+
 const toUtcDateString = (date: Date) =>
   `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(
     date.getUTCDate()
@@ -491,11 +502,18 @@ export const applyReferral = async (req: Request, res: Response) => {
     }
 
     const referrer = await User.findOne({ email: referralEmail })
-      .select({ email: 1, _id: 0 })
+      .select({ email: 1, referredBy: 1, _id: 0 })
       .lean();
 
     if (!referrer) {
       return res.status(404).json({ message: 'Referrer not found' });
+    }
+
+    if (isReciprocalReferral(email, referrer.referredBy)) {
+      return res.status(409).json({
+        message:
+          'Circular referrals are not allowed. This user is already linked to your account.',
+      });
     }
 
     if (invitee.referredBy && normalizeEmail(invitee.referredBy) !== referralEmail) {
