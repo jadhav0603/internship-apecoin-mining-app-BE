@@ -20,8 +20,8 @@ export interface IUser extends Document {
   accountType?: string;
   fcmToken?: string;
   referredBy?: string | null;
-  referralEarnings?: number;
-  referralCount?: number;
+  // referralEarnings?: number;
+  // referralCount?: number;
   status: string;
   bannedDate?: Date | null;
   bannedReason?: string;
