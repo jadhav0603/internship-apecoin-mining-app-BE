@@ -360,6 +360,53 @@ export const claimMining = async (req: Request, res: Response) => {
 // =========================
 // ❌ TEMP STUBS
 // =========================
+export const stopMiningSession = async (req: Request, res: Response) => {
+  try {
+    const email = getEmail(req);
+    if (!email) return res.status(401).json({ message: 'Unauthorized' });
+
+    const mining = await Mining.findOne({ email });
+    if (!mining) {
+      return res.json({ success: true, mining: null });
+    }
+
+    const { apeDollarValue, miningMultipliers } = await getGlobalSettings();
+
+    mining.currentMiningPoints = 0;
+    mining.status = 'idle';
+    mining.isActive = false;
+    mining.lastUpdated = new Date();
+
+    const currentHistory =
+      mining.multiplierHistory?.[mining.multiplierHistory.length - 1] || null;
+    if (currentHistory && !currentHistory.endTime) {
+      currentHistory.endTime = mining.lastUpdated;
+      currentHistory.duration = Math.max(
+        0,
+        Math.floor(
+          (new Date(currentHistory.endTime).getTime() -
+            new Date(currentHistory.startTime).getTime()) /
+            1000
+        )
+      );
+      currentHistory.expectedPoints = 0;
+      currentHistory.earnedPoints = 0;
+    }
+
+    await mining.save();
+
+    return res.json({
+      success: true,
+      message: 'Mining session stopped',
+      apeDollarValue,
+      ...buildMiningStatusPayload(mining, apeDollarValue, miningMultipliers),
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ message: 'stopMiningSession error' });
+  }
+};
+
 export const updateMultiplier = async (req: Request, res: Response) => {
   try {
     const email = getEmail(req);
