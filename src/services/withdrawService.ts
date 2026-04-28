@@ -4,6 +4,7 @@ import Withdraw, {
   type IWithdrawBreakdown,
   type WithdrawStatus,
 } from '../models/Withdraw.js';
+import { syncWithdrawTransactions } from './transactionLedgerService.js';
 import { getWalletBalanceSummary } from './walletService.js';
 
 export class WithdrawServiceError extends Error {
@@ -164,7 +165,9 @@ export const requestWithdraw = async (
       breakdown,
     });
 
-    return await withdraw.save();
+    const savedWithdraw = await withdraw.save();
+    await syncWithdrawTransactions(savedWithdraw);
+    return savedWithdraw;
   } catch (error) {
     const validationError = buildValidationError(error);
     if (validationError) {
@@ -231,7 +234,9 @@ export const updateWithdrawStatus = async (
   withdraw.isActive = nextStatus === 'pending';
 
   try {
-    return await withdraw.save();
+    const savedWithdraw = await withdraw.save();
+    await syncWithdrawTransactions(savedWithdraw);
+    return savedWithdraw;
   } catch (error) {
     const validationError = buildValidationError(error);
     if (validationError) {

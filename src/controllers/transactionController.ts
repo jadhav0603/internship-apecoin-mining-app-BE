@@ -1,58 +1,41 @@
 import type { Request, Response } from 'express';
-import DailyReward from '../models/DailyReward.js';
-import Mining from '../models/Mining.js';
-import ReferralReward from '../models/ReferralReward.js';
-import {
-  mapMiningTransactions,
-  mapReferralTransactions,
-  mapRewardTransactions,
-} from '../utils/transactionHelpers.js';
+import { getTransactionHistory as getLedgerTransactionHistory } from '../services/transactionLedgerService.js';
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
+const normalizeUserId = (userId: string) => userId.trim();
 
 const getRequestEmail = (req: Request) =>
   req.user?.email ? normalizeEmail(req.user.email) : null;
+const getRequestUserId = (req: Request) =>
+  req.user?.uid ? normalizeUserId(req.user.uid) : null;
 
 export const getTransactionHistory = async (req: Request, res: Response) => {
   try {
     const email = getRequestEmail(req);
+    const userId = getRequestUserId(req);
 
-    if (!email) {
+    if (!email || !userId) {
       return res.status(401).json({ message: 'Unauthorized' });
     }
+    const filters: {
+      userId: string;
+      email: string;
+      type?: string;
+      status?: string;
+    } = {
+      userId,
+      email,
+    };
 
-    const [rewards, mining, referrals] = await Promise.all([
-      DailyReward.find({ email })
-        .select({ day: 1, amount: 1, status: 1, claimedAt: 1, createdAt: 1 })
-        .lean(),
-      Mining.findOne({ email })
-        .select({
-          claimHistory: 1,
-          currentMiningPoints: 1,
-          claimDate: 1,
-          lastUpdated: 1,
-          createdDate: 1,
-        }),
-      ReferralReward.find({
-        // Referral rewards belong only to the referrer and should not appear
-        // as credited transactions for the invited user.
-        referrer: email,
-      })
-        .select({
-          invitee: 1,
-          reward: 1,
-          status: 1,
-          rewardHistory: 1,
-          createdAt: 1,
-          updatedAt: 1,
-        }),
-    ]);
+    if (typeof req.query?.type === 'string') {
+      filters.type = req.query.type;
+    }
 
-    const transactions = [
-      ...mapRewardTransactions(rewards),
-      ...mapMiningTransactions(mining),
-      ...mapReferralTransactions(referrals),
-    ].sort((left, right) => right.date.getTime() - left.date.getTime());
+    if (typeof req.query?.status === 'string') {
+      filters.status = req.query.status;
+    }
+
+    const transactions = await getLedgerTransactionHistory(filters);
 
     return res.status(200).json({
       success: true,
