@@ -6,6 +6,7 @@ import ReferralReward, {
   type ReferralRewardTrigger,
 } from '../models/ReferralReward.js';
 import User from '../models/User.js';
+import { recordClaimedReferralTransaction } from '../services/transactionLedgerService.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
 
@@ -50,6 +51,17 @@ const roundReferralAmount = (amount: number) =>
 
 const getRequestEmail = (req: Request) =>
   req.user?.email ? normalizeEmail(req.user.email) : null;
+
+const isReciprocalReferral = (
+  inviteeEmail: string,
+  referrerReferredBy?: string | null
+) => {
+  if (!referrerReferredBy) {
+    return false;
+  }
+
+  return normalizeEmail(referrerReferredBy) === inviteeEmail;
+};
 
 const toUtcDateString = (date: Date) =>
   `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(
@@ -359,7 +371,8 @@ export const applyReferralReward = async (
   }
 
   // Step 5: Upsert referralReward Collection
-  await ReferralReward.findOneAndUpdate(
+  const rewardCreatedAt = new Date();
+  const referralRecord = await ReferralReward.findOneAndUpdate(
     { referrer: referrerEmail, invitee: inviteeEmail },
     {
       $set: {
@@ -377,7 +390,7 @@ export const applyReferralReward = async (
           sourceAmount: delta,
           percentage: referralPercentage,
           trigger,
-          createdAt: new Date(),
+          createdAt: rewardCreatedAt,
         },
       },
     },
@@ -393,6 +406,22 @@ export const applyReferralReward = async (
       },
     }
   );
+
+  const referrerUser = await User.findOne({ email: referrerEmail })
+    .select({ uid: 1, _id: 0 })
+    .lean();
+  if (referrerUser?.uid) {
+    await recordClaimedReferralTransaction({
+      email: referrerEmail,
+      userId: referrerUser.uid,
+      referralId: String(referralRecord._id),
+      entryId: rewardCreatedAt.toISOString(),
+      invitee: inviteeEmail,
+      amount: referralReward,
+      createdAt: rewardCreatedAt,
+      trigger,
+    });
+  }
 
   // Step 7: Save Delta Reference (Update mining doc - handled by caller or here)
   await Mining.updateOne(
@@ -473,11 +502,18 @@ export const applyReferral = async (req: Request, res: Response) => {
     }
 
     const referrer = await User.findOne({ email: referralEmail })
-      .select({ email: 1, _id: 0 })
+      .select({ email: 1, referredBy: 1, _id: 0 })
       .lean();
 
     if (!referrer) {
       return res.status(404).json({ message: 'Referrer not found' });
+    }
+
+    if (isReciprocalReferral(email, referrer.referredBy)) {
+      return res.status(409).json({
+        message:
+          'Circular referrals are not allowed. This user is already linked to your account.',
+      });
     }
 
     if (invitee.referredBy && normalizeEmail(invitee.referredBy) !== referralEmail) {

@@ -1,6 +1,8 @@
 import type { Request, Response } from 'express';
 import DailyReward from '../models/DailyReward.js';
 import GlobalSetting from '../models/GlobalSetting.js';
+import User from '../models/User.js';
+import { recordClaimedRewardTransaction } from '../services/transactionLedgerService.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
 
 const DEFAULT_FREE_REWARD_USD_VALUES = [0.0012, 0.001533, 0.0018667, 0.002, 0.0025333, 0.0030667, 0.0032];
@@ -281,7 +283,7 @@ export const claimDailyReward = async (req: Request, res: Response) => {
     const amount = convertUsdToApeCoins(usdAmount);
 
     // 3. Save record in dailyRewards
-    await DailyReward.create({
+    const rewardRecord = await DailyReward.create({
       email,
       day,
       amount,
@@ -289,6 +291,18 @@ export const claimDailyReward = async (req: Request, res: Response) => {
       claimedAt: now,
       isActive: true,
     });
+
+    const user = await User.findOne({ email }).select({ uid: 1, _id: 0 }).lean();
+    if (user?.uid) {
+      await recordClaimedRewardTransaction({
+        email,
+        userId: user.uid,
+        rewardId: String(rewardRecord._id),
+        day,
+        amount,
+        claimedAt: now,
+      });
+    }
 
     const walletSummary = await getWalletBalanceSummary(email);
 
