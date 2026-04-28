@@ -35,7 +35,7 @@ export const ensureGlobalSettings = async () => {
     const coreSettingsConfig = {
       title: 'GlobalCoreSettings',
       apeDollarValue: 0.1,
-      miningMultipliers: [1, 2, 4, 8, 10, 12],
+      miningMultipliers: [1, 2, 4, 8, 10, 15, 20, 25],
       isActive: true,
       version: 1,
     };
@@ -44,17 +44,17 @@ export const ensureGlobalSettings = async () => {
     await Promise.all([
       GlobalSetting.findOneAndUpdate(
         { title: dailyRewardsConfig.title },
-        { $setOnInsert: dailyRewardsConfig },
+        { $set: dailyRewardsConfig },
         { upsert: true, new: true }
       ),
       GlobalSetting.findOneAndUpdate(
         { title: referralRewardConfig.title },
-        { $setOnInsert: referralRewardConfig },
+        { $set: referralRewardConfig },
         { upsert: true, new: true }
       ),
       GlobalSetting.findOneAndUpdate(
         { title: coreSettingsConfig.title },
-        { $setOnInsert: coreSettingsConfig },
+        { $set: coreSettingsConfig },
         { upsert: true, new: true }
       ),
     ]);
