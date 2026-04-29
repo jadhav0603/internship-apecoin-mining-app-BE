@@ -6,6 +6,8 @@ const ABOUT_US_SETTING_TITLE = 'AboutUsSettings';
 const CORE_SETTING_TITLE = 'GlobalCoreSettings';
 const DAILY_REWARDS_SETTING_TITLE = 'DailyRewardsConstantValues';
 const REFERRAL_SETTING_TITLE = 'ReferralRewardSettings';
+const FAQ_SETTING_KEY = 'FAQ';
+const OTHER_APPS_SETTING_TYPE = 'otherapps';
 
 type TextSection = {
   title?: string | undefined;
@@ -41,6 +43,20 @@ type AboutUsSettings = {
   };
 };
 
+type OtherApp = {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  link: string;
+  icon: string;
+  gradient: [string, string];
+  accentColor: string;
+  badge?: string;
+  comingSoon: boolean;
+  isActive: boolean;
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -49,6 +65,9 @@ const asString = (value: unknown) =>
 
 const asNumber = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+const asBoolean = (value: unknown, fallback = false) =>
+  typeof value === 'boolean' ? value : fallback;
 
 const roundNumber = (value: number) => Number(value.toFixed(6));
 
@@ -220,6 +239,121 @@ export const getGlobalSettings = async (_req: Request, res: Response) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch global settings.',
+    });
+  }
+};
+
+const normalizeFaqItems = (value: unknown) => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map(item => {
+      if (!isRecord(item)) {
+        return null;
+      }
+
+      const question = asString(item.question);
+      const answer = asString(item.answer);
+      const icon = asString(item.icon);
+
+      if (!question || !answer) {
+        return null;
+      }
+
+      return {
+        question,
+        answer,
+        ...(icon ? { icon } : {}),
+      };
+    })
+    .filter(Boolean);
+};
+
+const normalizeOtherApps = (value: unknown): OtherApp[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item): OtherApp | null => {
+      if (!isRecord(item)) {
+        return null;
+      }
+
+      const id = asString(item.id);
+      const name = asString(item.name);
+      const icon = asString(item.icon);
+      const gradient = Array.isArray(item.gradient)
+        ? item.gradient.map(color => asString(color)).filter(Boolean)
+        : [];
+
+      if (!id || !name || !icon || gradient.length < 2) {
+        return null;
+      }
+
+      const badge = asString(item.badge);
+      const normalizedItem: OtherApp = {
+        id,
+        name,
+        tagline: asString(item.tagline),
+        description: asString(item.description),
+        link: asString(item.link),
+        icon,
+        gradient: [gradient[0]!, gradient[1]!],
+        accentColor: asString(item.accentColor) || gradient[0]!,
+        comingSoon: asBoolean(item.comingSoon, false),
+        isActive: asBoolean(item.isActive, true),
+      };
+
+      if (badge) {
+        normalizedItem.badge = badge;
+      }
+
+      return normalizedItem;
+    })
+    .filter((item): item is OtherApp => Boolean(item));
+};
+
+export const getFaqSettings = async (_req: Request, res: Response) => {
+  try {
+    const faqSetting = await GlobalSetting.findOne({
+      key: FAQ_SETTING_KEY,
+      isActive: true,
+    }).lean();
+
+    res.status(200).json({
+      key: FAQ_SETTING_KEY,
+      value: normalizeFaqItems(faqSetting?.value),
+    });
+  } catch (error) {
+    console.error('[GlobalSettings] Failed to fetch FAQ settings:', error);
+    res.status(500).json({
+      key: FAQ_SETTING_KEY,
+      value: [],
+      message: 'Failed to fetch FAQ settings.',
+    });
+  }
+};
+
+export const getOtherAppsSettings = async (_req: Request, res: Response) => {
+  try {
+    const otherAppsSetting = await GlobalSetting.findOne({
+      type: OTHER_APPS_SETTING_TYPE,
+      isActive: true,
+    }).lean();
+
+    res.status(200).json({
+      type: OTHER_APPS_SETTING_TYPE,
+      apps: normalizeOtherApps(otherAppsSetting?.apps),
+    });
+  } catch (error) {
+    console.error('[GlobalSettings] Failed to fetch other apps settings:', error);
+    res.status(500).json({
+      type: OTHER_APPS_SETTING_TYPE,
+      apps: [],
+      message: 'Failed to fetch other apps settings.',
     });
   }
 };

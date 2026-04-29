@@ -60,6 +60,112 @@ const defaultAboutUsValue = {
   contactInfo: [],
 };
 
+const defaultFaqValue = [
+  {
+    question: 'Can I withdraw my Ape Coins?',
+    answer:
+      'Yes. Once your balance meets the withdrawal requirements, you can request a payout from your wallet.',
+    icon: 'wallet-outline',
+  },
+  {
+    question: 'How do I start mining?',
+    answer:
+      'Go to the mining screen, choose your preferred session duration, and tap start to begin earning Ape Coins.',
+    icon: 'hammer-outline',
+  },
+  {
+    question: 'How do daily rewards work?',
+    answer:
+      'Daily rewards give you an extra earning boost for checking in regularly. Visit the rewards page each day to claim what is available.',
+    icon: 'gift-outline',
+  },
+  {
+    question: 'How are referral rewards calculated?',
+    answer:
+      'When your invited friends stay active, you can earn bonus rewards based on their eligible mining activity.',
+    icon: 'people-outline',
+  },
+  {
+    question: 'Why does my mining session show a countdown?',
+    answer:
+      'Each mining session runs for the selected duration. The countdown helps you track when the session is ready to claim.',
+    icon: 'timer-outline',
+  },
+  {
+    question: 'Can I increase my mining speed?',
+    answer:
+      'Yes. You can use available speed boosts or multipliers to increase your earning rate during a mining session.',
+    icon: 'flash-outline',
+  },
+  {
+    question: 'What happens if I close the app while mining?',
+    answer:
+      'Your active session continues to be tracked, so you can come back later to check progress and claim rewards when the session is complete.',
+    icon: 'cloud-done-outline',
+  },
+  {
+    question: 'Where can I see my earned rewards?',
+    answer:
+      'You can review your balance, mined rewards, withdrawal activity, and completed payments from the wallet and transaction history screens.',
+    icon: 'receipt-outline',
+  },
+];
+
+const defaultOtherAppsValue = [
+  {
+    id: 'pengu',
+    name: 'Pengu Mining',
+    tagline: 'Chill & Earn',
+    description: 'Earn rewards with Pengu ecosystem.',
+    link: '',
+    icon: 'pengu.png',
+    gradient: ['#00c6ff', '#0072ff'],
+    accentColor: '#00c6ff',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+  {
+    id: 'floki',
+    name: 'Floki Mining',
+    tagline: 'Viking Rewards',
+    description: 'Earn Floki rewards with powerful mining.',
+    link: '',
+    icon: 'floki.png',
+    gradient: ['#f12711', '#f5af19'],
+    accentColor: '#f5af19',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+  {
+    id: 'xrp',
+    name: 'XRP Rewards',
+    tagline: 'Fast & Secure',
+    description: 'Earn XRP rewards with lightning speed.',
+    link: '',
+    icon: 'xrp.png',
+    gradient: ['#232526', '#414345'],
+    accentColor: '#00AAE4',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+  {
+    id: 'baby-doge',
+    name: 'Baby Doge Mining',
+    tagline: 'Cute but Powerful',
+    description: 'Mine Baby Doge tokens easily.',
+    link: '',
+    icon: 'babydoge.png',
+    gradient: ['#56ccf2', '#2f80ed'],
+    accentColor: '#56ccf2',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+];
+
 dotenv.config();
 
 const run = async () => {
@@ -102,6 +208,13 @@ const run = async () => {
       isActive: true,
       version: 1,
     };
+    const otherAppsSettingsConfig = {
+      title: 'OtherAppsSettings',
+      type: 'otherapps',
+      apps: defaultOtherAppsValue,
+      isActive: true,
+      version: 1,
+    };
 
     const dailySetting = await GlobalSetting.findOneAndUpdate(
       { title: dailyRewardsConfig.title },
@@ -123,9 +236,27 @@ const run = async () => {
       { $set: aboutUsSettingsConfig },
       { upsert: true, new: true }
     );
+    const faqSetting = await GlobalSetting.findOneAndUpdate(
+      { key: 'FAQ' },
+      {
+        $set: {
+          title: 'FAQ',
+          key: 'FAQ',
+          value: defaultFaqValue,
+          isActive: true,
+          version: 1,
+        },
+      },
+      { upsert: true, new: true }
+    );
+    const otherAppsSetting = await GlobalSetting.findOneAndUpdate(
+      { type: 'otherapps' },
+      { $set: otherAppsSettingsConfig },
+      { upsert: true, new: true }
+    );
 
     console.log(
-      `Global settings seeded: ${dailySetting.title}, ${referralSetting.title}, ${coreSetting.title}, ${aboutUsSetting.title}`
+      `Global settings seeded: ${dailySetting.title}, ${referralSetting.title}, ${coreSetting.title}, ${aboutUsSetting.title}, ${faqSetting.title}, ${otherAppsSetting.title}`
     );
   } catch (error) {
     console.error('Failed to seed global settings:', error);
