@@ -1,0 +1,225 @@
+import type { Request, Response } from 'express';
+import GlobalSetting from '../models/GlobalSetting.js';
+
+const ABOUT_US_SETTING_KEY = 'aboutUs';
+const ABOUT_US_SETTING_TITLE = 'AboutUsSettings';
+const CORE_SETTING_TITLE = 'GlobalCoreSettings';
+const DAILY_REWARDS_SETTING_TITLE = 'DailyRewardsConstantValues';
+const REFERRAL_SETTING_TITLE = 'ReferralRewardSettings';
+
+type TextSection = {
+  title?: string | undefined;
+  description?: string | undefined;
+};
+
+type SocialLink = {
+  label: string;
+  icon: string;
+  url: string;
+};
+
+type AboutUsSettings = {
+  pageTitle?: string | undefined;
+  aboutCard?: TextSection | undefined;
+  mining?: TextSection & {
+    apeDollarValue?: number | undefined;
+    apeCoinPerUsd?: number | undefined;
+    displayValue?: string | undefined;
+  };
+  dailyRewards?: TextSection & {
+    rewardDays?: number | undefined;
+    rewardValues?: number[] | undefined;
+  };
+  referral?: TextSection & {
+    percentage?: number | undefined;
+    displayValue?: string | undefined;
+  };
+  appWorking?: TextSection | undefined;
+  social?: {
+    title?: string | undefined;
+    links: SocialLink[];
+  };
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const asString = (value: unknown) =>
+  typeof value === 'string' ? value.trim() : '';
+
+const asNumber = (value: unknown) =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+const roundNumber = (value: number) => Number(value.toFixed(6));
+
+const normalizeSection = (
+  value: unknown,
+  fallbackTitle?: string,
+  fallbackDescription?: string
+): TextSection | undefined => {
+  if (!isRecord(value)) {
+    if (!fallbackTitle && !fallbackDescription) {
+      return undefined;
+    }
+
+    return {
+      title: fallbackTitle,
+      description: fallbackDescription,
+    };
+  }
+
+  return {
+    title: asString(value.title) || fallbackTitle,
+    description: asString(value.description) || fallbackDescription,
+  };
+};
+
+const normalizeSocialLinks = (value: unknown): SocialLink[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item): SocialLink | null => {
+      if (!isRecord(item)) {
+        return null;
+      }
+
+      const label = asString(item.label);
+      const icon = asString(item.icon);
+      const url = asString(item.url);
+
+      if (!label || !icon || !url) {
+        return null;
+      }
+
+      return { label, icon, url };
+    })
+    .filter((item): item is SocialLink => Boolean(item));
+};
+
+const getRewardValues = (dailyRewardValues: unknown): number[] => {
+  if (!isRecord(dailyRewardValues)) {
+    return [];
+  }
+
+  const freeRewards = dailyRewardValues.Free;
+  if (!Array.isArray(freeRewards)) {
+    return [];
+  }
+
+  return freeRewards.filter(
+    (reward): reward is number =>
+      typeof reward === 'number' && Number.isFinite(reward)
+  );
+};
+
+const normalizeAboutUs = (
+  aboutValue: unknown,
+  coreValue: unknown,
+  dailyValue: unknown,
+  referralValue: unknown
+): AboutUsSettings | null => {
+  if (!isRecord(aboutValue)) {
+    return null;
+  }
+
+  const coreRecord = isRecord(coreValue) ? coreValue : undefined;
+  const dailyRecord = isRecord(dailyValue) ? dailyValue : undefined;
+  const referralRecord = isRecord(referralValue) ? referralValue : undefined;
+
+  const apeDollarValue = asNumber(coreRecord?.apeDollarValue);
+  const apeCoinPerUsd = apeDollarValue && apeDollarValue > 0
+    ? roundNumber(1 / apeDollarValue)
+    : undefined;
+  const referralPercentage = asNumber(referralRecord?.referralPercentage);
+  const rewardValues = getRewardValues(dailyRecord?.dailyRewardValues);
+
+  const aboutCard =
+    normalizeSection(aboutValue.aboutCard) ||
+    normalizeSection(aboutValue, asString(aboutValue.title), asString(aboutValue.description));
+  const mining = normalizeSection(aboutValue.mining);
+  const dailyRewards = normalizeSection(aboutValue.dailyRewards);
+  const referral = normalizeSection(aboutValue.referral);
+  const appWorking =
+    normalizeSection(aboutValue.appWorking) ||
+    normalizeSection(undefined, asString(aboutValue.mission), asString(aboutValue.vision));
+  const socialValue = isRecord(aboutValue.social) ? aboutValue.social : {};
+
+  const aboutUs: AboutUsSettings = {
+    pageTitle: asString(aboutValue.pageTitle) || aboutCard?.title,
+    aboutCard,
+    mining: {
+      ...mining,
+      apeDollarValue,
+      apeCoinPerUsd,
+      displayValue: apeCoinPerUsd ? `1 USD = ${apeCoinPerUsd} ApeCoin` : undefined,
+    },
+    dailyRewards: {
+      ...dailyRewards,
+      rewardDays: rewardValues.length || undefined,
+      rewardValues,
+    },
+    referral: {
+      ...referral,
+      percentage: referralPercentage,
+      displayValue:
+        typeof referralPercentage === 'number'
+          ? `${referralPercentage}%`
+          : undefined,
+    },
+    appWorking,
+    social: {
+      title: asString(socialValue.title),
+      links: normalizeSocialLinks(socialValue.links),
+    },
+  };
+
+  const hasContent = Boolean(
+    aboutUs.pageTitle ||
+      aboutUs.aboutCard?.title ||
+      aboutUs.aboutCard?.description ||
+      aboutUs.mining?.title ||
+      aboutUs.dailyRewards?.title ||
+      aboutUs.referral?.title ||
+      aboutUs.appWorking?.title ||
+      aboutUs.social?.links.length
+  );
+
+  return hasContent ? aboutUs : null;
+};
+
+export const getGlobalSettings = async (_req: Request, res: Response) => {
+  try {
+    const settings = await GlobalSetting.find({ isActive: true }).lean();
+    const aboutUsSetting = settings.find(
+      setting =>
+        setting.key === ABOUT_US_SETTING_KEY ||
+        setting.title === ABOUT_US_SETTING_TITLE
+    );
+    const coreSetting = settings.find(setting => setting.title === CORE_SETTING_TITLE);
+    const dailyRewardsSetting = settings.find(
+      setting => setting.title === DAILY_REWARDS_SETTING_TITLE
+    );
+    const referralSetting = settings.find(
+      setting => setting.title === REFERRAL_SETTING_TITLE
+    );
+
+    res.status(200).json({
+      success: true,
+      aboutUs: normalizeAboutUs(
+        aboutUsSetting?.value,
+        coreSetting,
+        dailyRewardsSetting,
+        referralSetting
+      ),
+      settings,
+    });
+  } catch (error) {
+    console.error('[GlobalSettings] Failed to fetch settings:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch global settings.',
+    });
+  }
+};

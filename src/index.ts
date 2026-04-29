@@ -16,6 +16,7 @@ import leaderboardRoutes from './routes/leaderboardRoutes.js';
 import ticketRoutes from './routes/ticketRoutes.js';
 import transactionRoutes from './routes/transactionRoutes.js';
 import withdrawRoutes from './routes/withdrawRoutes.js';
+import globalSettingsRoutes from './routes/globalSettingsRoutes.js';
 import { ensureGlobalSettings } from './services/ensureGlobalSettings.js';
 import { buildLeaderboardSnapshot } from './controllers/leaderboardController.js';
 
@@ -70,6 +71,7 @@ app.use('/api/transactions', transactionRoutes);
 app.use('/api/withdraw', withdrawRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/tickets', ticketRoutes);
+app.use('/api/global-settings', globalSettingsRoutes);
 
 app.get('/health', (_req, res) => {
   res.status(200).send('API is healthy');
