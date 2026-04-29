@@ -90,13 +90,17 @@ const handleDeleteAccount = async (req: express.Request, res: express.Response) 
   }
 };
 
-const handleRecoverAccount = async (req: express.Request, res: express.Response) => {
+const handleReactivateAccount = async (req: express.Request, res: express.Response) => {
   try {
     const uid = typeof req.user?.uid === 'string' ? req.user.uid : null;
-    const email = req.user?.email ? normalizeEmail(req.user.email) : null;
+    const requestEmail =
+      typeof req.body?.email === 'string' && req.body.email.trim().length > 0
+        ? normalizeEmail(req.body.email)
+        : null;
+    const email = requestEmail ?? (req.user?.email ? normalizeEmail(req.user.email) : null);
 
     if (!uid && !email) {
-      return res.status(401).json({ message: 'Unauthorized' });
+      return res.status(400).json({ message: 'Email is required' });
     }
 
     let user = uid ? await User.findOne({ uid }) : null;
@@ -118,6 +122,7 @@ const handleRecoverAccount = async (req: express.Request, res: express.Response)
         success: false,
         code: 'ACCOUNT_BANNED',
         message: 'This account has been banned.',
+        email: user.email,
         reason: user.bannedReason ?? null,
       });
     }
@@ -147,8 +152,8 @@ const handleRecoverAccount = async (req: express.Request, res: express.Response)
 
     return res.status(200).json({
       success: true,
-      code: 'ACCOUNT_RECOVERED',
-      message: 'Account recovered successfully',
+      code: 'ACCOUNT_REACTIVATED',
+      message: 'Account reactivated successfully',
       user: {
         uid: user.uid,
         email: user.email,
@@ -162,8 +167,8 @@ const handleRecoverAccount = async (req: express.Request, res: express.Response)
       },
     });
   } catch (error) {
-    console.error('[recoverAccount] failed:', error);
-    return res.status(500).json({ message: 'Server error while recovering account' });
+    console.error('[reactivateAccount] failed:', error);
+    return res.status(500).json({ message: 'Server error while reactivating account' });
   }
 };
 
@@ -266,7 +271,8 @@ router.put('/update-profile', authMiddleware, async (req, res) => {
   }
 });
 
-router.post('/account/recover', authMiddleware, handleRecoverAccount);
+router.post('/account/reactivate', handleReactivateAccount);
+router.post('/account/recover', handleReactivateAccount);
 router.delete('/account', authMiddleware, handleDeleteAccount);
 router.delete('/me', authMiddleware, handleDeleteAccount);
 
