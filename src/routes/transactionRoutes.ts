@@ -1,11 +1,11 @@
 import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
-import accountStatusMiddleware from '../middleware/accountStatusMiddleware.js';
+import userStatusMiddleware from '../middleware/userStatusMiddleware.js';
 import { getTransactionHistory } from '../controllers/transactionController.js';
 
 const router = express.Router();
 
-router.use(authMiddleware, accountStatusMiddleware);
+router.use(authMiddleware, userStatusMiddleware);
 
 router.get('/history', getTransactionHistory);
 

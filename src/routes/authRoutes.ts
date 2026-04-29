@@ -56,6 +56,8 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
         email: user.email,
         displayName: user.displayName,
         photoURL: user.photoURL,
+        status: user.status,
+        bannedReason: user.bannedReason ?? null,
         referredBy: user.referredBy ?? null,
         referralEarnings: user.referralEarnings ?? 0,
         referralCount: user.referralCount ?? 0,

@@ -43,10 +43,15 @@ export const syncFirebaseUser = async (
       email: normalizedEmail,
       displayName: identity.displayName ?? undefined,
       photoURL: identity.photoURL ?? undefined,
+      status: 'active',
       lastLogin: new Date(),
     });
   } else {
     applyFirebaseIdentity(user, identity);
+
+    if (!user.status) {
+      user.status = 'active';
+    }
   }
 
   return user.save();

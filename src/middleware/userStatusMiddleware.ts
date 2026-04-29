@@ -3,7 +3,7 @@ import User from '../models/User.js';
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
-const accountStatusMiddleware = async (
+const userStatusMiddleware = async (
   req: Request,
   res: Response,
   next: NextFunction
@@ -23,7 +23,7 @@ const accountStatusMiddleware = async (
         : { email: email as string };
 
     const user = await User.findOne(filter)
-      .select('status bannedReason deleteReason')
+      .select('status bannedReason')
       .lean();
 
     if (!user) {
@@ -42,7 +42,6 @@ const accountStatusMiddleware = async (
       return res.status(403).json({
         code: 'ACCOUNT_DELETED',
         message: 'This account has been deleted.',
-        reason: user.deleteReason ?? null,
       });
     }
 
@@ -52,4 +51,4 @@ const accountStatusMiddleware = async (
   }
 };
 
-export default accountStatusMiddleware;
+export default userStatusMiddleware;

@@ -1,6 +1,6 @@
 import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
-import accountStatusMiddleware from '../middleware/accountStatusMiddleware.js';
+import userStatusMiddleware from '../middleware/userStatusMiddleware.js';
 import User from '../models/User.js';
 import Mining from '../models/Mining.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
@@ -16,10 +16,6 @@ const handleDeleteAccount = async (req: express.Request, res: express.Response) 
   try {
     const uid = typeof req.user?.uid === 'string' ? req.user.uid : null;
     const email = req.user?.email ? normalizeEmail(req.user.email) : null;
-    const normalizedDeleteReason =
-      typeof req.body?.deleteReason === 'string' && req.body.deleteReason.trim().length > 0
-        ? req.body.deleteReason.trim()
-        : null;
 
     if (!uid && !email) {
       return res.status(401).json({ message: 'Unauthorized' });
@@ -51,9 +47,6 @@ const handleDeleteAccount = async (req: express.Request, res: express.Response) 
 
     user.status = 'deleted';
     user.deletedDate = deletedAt;
-    if ('deleteReason' in user && normalizedDeleteReason !== null) {
-      user.deleteReason = normalizedDeleteReason;
-    }
 
     const miningEmail = normalizeEmail(user.email);
     const mining = await Mining.findOne({ email: miningEmail });
@@ -97,7 +90,7 @@ const handleDeleteAccount = async (req: express.Request, res: express.Response) 
   }
 };
 
-router.get('/me', authMiddleware, accountStatusMiddleware, async (req, res) => {
+router.get('/me', authMiddleware, userStatusMiddleware, async (req, res) => {
   try {
     const uid = req.user?.uid;
     const email = req.user?.email;

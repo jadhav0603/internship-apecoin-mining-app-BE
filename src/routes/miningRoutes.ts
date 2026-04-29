@@ -1,6 +1,6 @@
 import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
-import accountStatusMiddleware from '../middleware/accountStatusMiddleware.js';
+import userStatusMiddleware from '../middleware/userStatusMiddleware.js';
 import {
   claimMining,
   getMiningStatus,
@@ -12,7 +12,7 @@ import {
 
 const router = express.Router();
 
-router.use(authMiddleware, accountStatusMiddleware);
+router.use(authMiddleware, userStatusMiddleware);
 
 router.post('/start', startMining);
 router.post('/stop', stopMiningSession);

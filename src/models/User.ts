@@ -1,9 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
-export const ACCOUNT_STATUS_VALUES = ['ACTIVE', 'SUSPENDED', 'BANNED', 'DELETED'] as const;
-
-export type AccountStatus = (typeof ACCOUNT_STATUS_VALUES)[number];
-
 export interface IDevice {
   deviceId: string;
   deviceName: string;
@@ -27,12 +23,6 @@ export interface IUser extends Document {
   referralEarnings?: number;
   referralCount?: number;
   status: string;
-  accountStatus: AccountStatus;
-  banReason: string | null;
-  bannedAt: Date | null;
-  bannedBy: string | null;
-  deletedAt: Date | null;
-  deleteReason: string | null;
   bannedDate?: Date | null;
   bannedReason?: string;
   deletedDate?: Date | null;
@@ -77,12 +67,6 @@ const UserSchema: Schema = new Schema(
     referralEarnings: { type: Number, default: 0 },
     referralCount: { type: Number, default: 0 },
     status: { type: String, default: 'active' },
-    accountStatus: { type: String, enum: ACCOUNT_STATUS_VALUES, default: 'ACTIVE' },
-    banReason: { type: String, default: null, trim: true },
-    bannedAt: { type: Date, default: null },
-    bannedBy: { type: String, default: null, trim: true },
-    deletedAt: { type: Date, default: null },
-    deleteReason: { type: String, default: null, trim: true },
     bannedDate: { type: Date, default: null },
     bannedReason: { type: String, default: '' },
     deletedDate: { type: Date, default: null },
