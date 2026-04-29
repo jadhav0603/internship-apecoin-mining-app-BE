@@ -1,10 +1,13 @@
 import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
+import userStatusMiddleware from '../middleware/userStatusMiddleware.js';
 import { applyReferral, getReferralStats } from '../controllers/referralController.js';
 
 const router = express.Router();
 
-router.post('/apply', authMiddleware, applyReferral);
-router.get('/stats/:email', authMiddleware, getReferralStats);
+router.use(authMiddleware, userStatusMiddleware);
+
+router.post('/apply', applyReferral);
+router.get('/stats/:email', getReferralStats);
 
 export default router;

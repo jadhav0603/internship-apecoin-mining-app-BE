@@ -1,5 +1,6 @@
 import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
+import userStatusMiddleware from '../middleware/userStatusMiddleware.js';
 import {
   claimMining,
   getMiningStatus,
@@ -11,12 +12,14 @@ import {
 
 const router = express.Router();
 
-router.post('/start', authMiddleware, startMining);
-router.post('/stop', authMiddleware, stopMiningSession);
-router.post('/multiplier', authMiddleware, updateMultiplier);
-router.post('/claim', authMiddleware, claimMining);
-// router.post('/complete', authMiddleware, claimMining);
-router.get('/wallet-summary', authMiddleware, getMiningWalletSummary);
-router.get('/status', authMiddleware, getMiningStatus);
+router.use(authMiddleware, userStatusMiddleware);
+
+router.post('/start', startMining);
+router.post('/stop', stopMiningSession);
+router.post('/multiplier', updateMultiplier);
+router.post('/claim', claimMining);
+// router.post('/complete', claimMining);
+router.get('/wallet-summary', getMiningWalletSummary);
+router.get('/status', getMiningStatus);
 
 export default router;
