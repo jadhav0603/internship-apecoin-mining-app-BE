@@ -111,6 +111,61 @@ const defaultFaqValue = [
   },
 ];
 
+const defaultOtherAppsValue = [
+  {
+    id: 'pengu',
+    name: 'Pengu Mining',
+    tagline: 'Chill & Earn',
+    description: 'Earn rewards with Pengu ecosystem.',
+    link: '',
+    icon: 'pengu.png',
+    gradient: ['#00c6ff', '#0072ff'],
+    accentColor: '#00c6ff',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+  {
+    id: 'floki',
+    name: 'Floki Mining',
+    tagline: 'Viking Rewards',
+    description: 'Earn Floki rewards with powerful mining.',
+    link: '',
+    icon: 'floki.png',
+    gradient: ['#f12711', '#f5af19'],
+    accentColor: '#f5af19',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+  {
+    id: 'xrp',
+    name: 'XRP Rewards',
+    tagline: 'Fast & Secure',
+    description: 'Earn XRP rewards with lightning speed.',
+    link: '',
+    icon: 'xrp.png',
+    gradient: ['#232526', '#414345'],
+    accentColor: '#00AAE4',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+  {
+    id: 'baby-doge',
+    name: 'Baby Doge Mining',
+    tagline: 'Cute but Powerful',
+    description: 'Mine Baby Doge tokens easily.',
+    link: '',
+    icon: 'babydoge.png',
+    gradient: ['#56ccf2', '#2f80ed'],
+    accentColor: '#56ccf2',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+];
+
 dotenv.config();
 
 const run = async () => {
@@ -153,6 +208,13 @@ const run = async () => {
       isActive: true,
       version: 1,
     };
+    const otherAppsSettingsConfig = {
+      title: 'OtherAppsSettings',
+      type: 'otherapps',
+      apps: defaultOtherAppsValue,
+      isActive: true,
+      version: 1,
+    };
 
     const dailySetting = await GlobalSetting.findOneAndUpdate(
       { title: dailyRewardsConfig.title },
@@ -187,9 +249,14 @@ const run = async () => {
       },
       { upsert: true, new: true }
     );
+    const otherAppsSetting = await GlobalSetting.findOneAndUpdate(
+      { type: 'otherapps' },
+      { $set: otherAppsSettingsConfig },
+      { upsert: true, new: true }
+    );
 
     console.log(
-      `Global settings seeded: ${dailySetting.title}, ${referralSetting.title}, ${coreSetting.title}, ${aboutUsSetting.title}, ${faqSetting.title}`
+      `Global settings seeded: ${dailySetting.title}, ${referralSetting.title}, ${coreSetting.title}, ${aboutUsSetting.title}, ${faqSetting.title}, ${otherAppsSetting.title}`
     );
   } catch (error) {
     console.error('Failed to seed global settings:', error);

@@ -102,6 +102,61 @@ const defaultFaqValue = [
   },
 ];
 
+const defaultOtherAppsValue = [
+  {
+    id: 'pengu',
+    name: 'Pengu Mining',
+    tagline: 'Chill & Earn',
+    description: 'Earn rewards with Pengu ecosystem.',
+    link: '',
+    icon: 'pengu.png',
+    gradient: ['#00c6ff', '#0072ff'],
+    accentColor: '#00c6ff',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+  {
+    id: 'floki',
+    name: 'Floki Mining',
+    tagline: 'Viking Rewards',
+    description: 'Earn Floki rewards with powerful mining.',
+    link: '',
+    icon: 'floki.png',
+    gradient: ['#f12711', '#f5af19'],
+    accentColor: '#f5af19',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+  {
+    id: 'xrp',
+    name: 'XRP Rewards',
+    tagline: 'Fast & Secure',
+    description: 'Earn XRP rewards with lightning speed.',
+    link: '',
+    icon: 'xrp.png',
+    gradient: ['#232526', '#414345'],
+    accentColor: '#00AAE4',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+  {
+    id: 'baby-doge',
+    name: 'Baby Doge Mining',
+    tagline: 'Cute but Powerful',
+    description: 'Mine Baby Doge tokens easily.',
+    link: '',
+    icon: 'babydoge.png',
+    gradient: ['#56ccf2', '#2f80ed'],
+    accentColor: '#56ccf2',
+    badge: 'Coming Soon',
+    comingSoon: true,
+    isActive: true,
+  },
+];
+
 const hasAboutUsContent = (value: unknown): boolean => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return false;
@@ -164,6 +219,14 @@ export const ensureGlobalSettings = async () => {
       version: 1,
     };
 
+    const otherAppsSettingsConfig = {
+      title: 'OtherAppsSettings',
+      type: 'otherapps',
+      apps: defaultOtherAppsValue,
+      isActive: true,
+      version: 1,
+    };
+
     // Use findOneAndUpdate with upsert: true for atomicity and idempotency
     await Promise.all([
       GlobalSetting.findOneAndUpdate(
@@ -197,6 +260,11 @@ export const ensureGlobalSettings = async () => {
             version: 1,
           },
         },
+        { upsert: true, new: true }
+      ),
+      GlobalSetting.findOneAndUpdate(
+        { type: 'otherapps' },
+        { $setOnInsert: otherAppsSettingsConfig },
         { upsert: true, new: true }
       ),
     ]);
