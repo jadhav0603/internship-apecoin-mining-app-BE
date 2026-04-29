@@ -1,13 +1,8 @@
 import express from 'express';
-import admin from '../config/firebase.js';
 import authMiddleware from '../middleware/authMiddleware.js';
+import accountStatusMiddleware from '../middleware/accountStatusMiddleware.js';
 import User from '../models/User.js';
 import Mining from '../models/Mining.js';
-import DailyReward from '../models/DailyReward.js';
-import ReferralReward from '../models/ReferralReward.js';
-import Withdraw from '../models/Withdraw.js';
-import Ticket from '../models/Ticket.js';
-import UserReward from '../models/UserReward.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
 import { upload, updateProfileImage } from '../controllers/uploadController.js';
@@ -17,7 +12,92 @@ const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const userProjection =
   'uid email displayName name photoURL imageUrl plan lastLogin createdAt referredBy referralEarnings referralCount wallet accountType status usdBalance';
 
-router.get('/me', authMiddleware, async (req, res) => {
+const handleDeleteAccount = async (req: express.Request, res: express.Response) => {
+  try {
+    const uid = typeof req.user?.uid === 'string' ? req.user.uid : null;
+    const email = req.user?.email ? normalizeEmail(req.user.email) : null;
+    const normalizedDeleteReason =
+      typeof req.body?.deleteReason === 'string' && req.body.deleteReason.trim().length > 0
+        ? req.body.deleteReason.trim()
+        : null;
+
+    if (!uid && !email) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    let user = uid ? await User.findOne({ uid }) : null;
+
+    if (!user && email) {
+      user = await User.findOne({ email });
+    }
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        code: 'USER_NOT_FOUND',
+        message: 'User not found',
+      });
+    }
+
+    if (user.status === 'deleted') {
+      return res.status(409).json({
+        success: false,
+        code: 'ACCOUNT_ALREADY_DELETED',
+        message: 'Account is already deleted',
+      });
+    }
+
+    const deletedAt = new Date();
+
+    user.status = 'deleted';
+    user.deletedDate = deletedAt;
+    if ('deleteReason' in user && normalizedDeleteReason !== null) {
+      user.deleteReason = normalizedDeleteReason;
+    }
+
+    const miningEmail = normalizeEmail(user.email);
+    const mining = await Mining.findOne({ email: miningEmail });
+
+    if (mining && (mining.isActive || mining.status === 'mining')) {
+      mining.status = 'idle';
+      mining.isActive = false;
+      mining.lastUpdated = deletedAt;
+      if ('miningEndTime' in (mining as unknown as Record<string, unknown>)) {
+        (mining as unknown as { miningEndTime?: Date }).miningEndTime = deletedAt;
+      }
+
+      const currentHistory =
+        mining.multiplierHistory?.[mining.multiplierHistory.length - 1] || null;
+
+      if (currentHistory && !currentHistory.endTime) {
+        currentHistory.endTime = deletedAt;
+        currentHistory.duration = Math.max(
+          0,
+          Math.floor(
+            (new Date(currentHistory.endTime).getTime() -
+              new Date(currentHistory.startTime).getTime()) /
+              1000
+          )
+        );
+      }
+
+      await mining.save();
+    }
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      code: 'ACCOUNT_DELETED',
+      message: 'Account deleted successfully',
+    });
+  } catch (error) {
+    console.error('[deleteAccount] failed:', error);
+    return res.status(500).json({ message: 'Server error while deleting account' });
+  }
+};
+
+router.get('/me', authMiddleware, accountStatusMiddleware, async (req, res) => {
   try {
     const uid = req.user?.uid;
     const email = req.user?.email;
@@ -116,45 +196,7 @@ router.put('/update-profile', authMiddleware, async (req, res) => {
   }
 });
 
-router.delete('/me', authMiddleware, async (req, res) => {
-  try {
-    const uid = req.user?.uid;
-    const email = req.user?.email ? normalizeEmail(req.user.email) : null;
-
-    if (!uid || !email) {
-      return res.status(400).json({ message: 'Authenticated user details are required' });
-    }
-
-    await Promise.all([
-      User.deleteOne({ uid }),
-      Mining.deleteOne({ email }),
-      DailyReward.deleteMany({ email }),
-      ReferralReward.deleteMany({
-        $or: [{ referrer: email }, { invitee: email }],
-      }),
-      Withdraw.deleteMany({
-        $or: [{ userId: uid }, { email }],
-      }),
-      Ticket.deleteMany({ userId: uid }),
-      UserReward.deleteOne({ userId: uid }),
-    ]);
-
-    try {
-      await admin.auth().deleteUser(uid);
-    } catch (firebaseError: any) {
-      if (firebaseError?.code !== 'auth/user-not-found') {
-        throw firebaseError;
-      }
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: 'Account deleted successfully',
-    });
-  } catch (error) {
-    console.error('[userRoutes] delete-account error:', error);
-    return res.status(500).json({ message: 'Server error while deleting account' });
-  }
-});
+router.delete('/account', authMiddleware, handleDeleteAccount);
+router.delete('/me', authMiddleware, handleDeleteAccount);
 
 export default router;

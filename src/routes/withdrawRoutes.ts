@@ -1,5 +1,6 @@
 import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
+import accountStatusMiddleware from '../middleware/accountStatusMiddleware.js';
 import {
   handleGetWithdrawById,
   handleGetWithdrawList,
@@ -14,10 +15,12 @@ import {
 
 const router = express.Router();
 
-router.post('/request', authMiddleware, validateWithdrawRequestBody, handleRequestWithdraw);
-router.get('/list', authMiddleware, validateWithdrawListQuery, handleGetWithdrawList);
-router.get('/history', authMiddleware, validateWithdrawListQuery, handleGetWithdrawList);
-router.get('/:id', authMiddleware, handleGetWithdrawById);
-router.patch('/:id/status', authMiddleware, validateWithdrawStatusBody, handleUpdateWithdrawStatus);
+router.use(authMiddleware, accountStatusMiddleware);
+
+router.post('/request', validateWithdrawRequestBody, handleRequestWithdraw);
+router.get('/list', validateWithdrawListQuery, handleGetWithdrawList);
+router.get('/history', validateWithdrawListQuery, handleGetWithdrawList);
+router.get('/:id', handleGetWithdrawById);
+router.patch('/:id/status', validateWithdrawStatusBody, handleUpdateWithdrawStatus);
 
 export default router;
