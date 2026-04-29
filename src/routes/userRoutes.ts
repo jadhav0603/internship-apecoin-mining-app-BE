@@ -90,6 +90,83 @@ const handleDeleteAccount = async (req: express.Request, res: express.Response) 
   }
 };
 
+const handleRecoverAccount = async (req: express.Request, res: express.Response) => {
+  try {
+    const uid = typeof req.user?.uid === 'string' ? req.user.uid : null;
+    const email = req.user?.email ? normalizeEmail(req.user.email) : null;
+
+    if (!uid && !email) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    let user = uid ? await User.findOne({ uid }) : null;
+
+    if (!user && email) {
+      user = await User.findOne({ email });
+    }
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        code: 'USER_NOT_FOUND',
+        message: 'User not found',
+      });
+    }
+
+    if (user.status === 'banned') {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_BANNED',
+        message: 'This account has been banned.',
+        reason: user.bannedReason ?? null,
+      });
+    }
+
+    if (user.status !== 'deleted') {
+      return res.status(200).json({
+        success: true,
+        code: 'ACCOUNT_ACTIVE',
+        message: 'Account is already active',
+        user: {
+          uid: user.uid,
+          email: user.email,
+          displayName: user.displayName,
+          photoURL: user.photoURL,
+          plan: user.plan,
+          referredBy: user.referredBy ?? null,
+          referralEarnings: user.referralEarnings ?? 0,
+          referralCount: user.referralCount ?? 0,
+          status: user.status,
+        },
+      });
+    }
+
+    user.status = 'active';
+    user.deletedDate = null;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      code: 'ACCOUNT_RECOVERED',
+      message: 'Account recovered successfully',
+      user: {
+        uid: user.uid,
+        email: user.email,
+        displayName: user.displayName,
+        photoURL: user.photoURL,
+        plan: user.plan,
+        referredBy: user.referredBy ?? null,
+        referralEarnings: user.referralEarnings ?? 0,
+        referralCount: user.referralCount ?? 0,
+        status: user.status,
+      },
+    });
+  } catch (error) {
+    console.error('[recoverAccount] failed:', error);
+    return res.status(500).json({ message: 'Server error while recovering account' });
+  }
+};
+
 router.get('/me', authMiddleware, userStatusMiddleware, async (req, res) => {
   try {
     const uid = req.user?.uid;
@@ -189,6 +266,7 @@ router.put('/update-profile', authMiddleware, async (req, res) => {
   }
 });
 
+router.post('/account/recover', authMiddleware, handleRecoverAccount);
 router.delete('/account', authMiddleware, handleDeleteAccount);
 router.delete('/me', authMiddleware, handleDeleteAccount);
 
