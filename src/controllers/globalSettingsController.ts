@@ -6,6 +6,7 @@ const ABOUT_US_SETTING_TITLE = 'AboutUsSettings';
 const CORE_SETTING_TITLE = 'GlobalCoreSettings';
 const DAILY_REWARDS_SETTING_TITLE = 'DailyRewardsConstantValues';
 const REFERRAL_SETTING_TITLE = 'ReferralRewardSettings';
+const FAQ_SETTING_KEY = 'FAQ';
 
 type TextSection = {
   title?: string | undefined;
@@ -220,6 +221,55 @@ export const getGlobalSettings = async (_req: Request, res: Response) => {
     res.status(500).json({
       success: false,
       message: 'Failed to fetch global settings.',
+    });
+  }
+};
+
+const normalizeFaqItems = (value: unknown) => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map(item => {
+      if (!isRecord(item)) {
+        return null;
+      }
+
+      const question = asString(item.question);
+      const answer = asString(item.answer);
+      const icon = asString(item.icon);
+
+      if (!question || !answer) {
+        return null;
+      }
+
+      return {
+        question,
+        answer,
+        ...(icon ? { icon } : {}),
+      };
+    })
+    .filter(Boolean);
+};
+
+export const getFaqSettings = async (_req: Request, res: Response) => {
+  try {
+    const faqSetting = await GlobalSetting.findOne({
+      key: FAQ_SETTING_KEY,
+      isActive: true,
+    }).lean();
+
+    res.status(200).json({
+      key: FAQ_SETTING_KEY,
+      value: normalizeFaqItems(faqSetting?.value),
+    });
+  } catch (error) {
+    console.error('[GlobalSettings] Failed to fetch FAQ settings:', error);
+    res.status(500).json({
+      key: FAQ_SETTING_KEY,
+      value: [],
+      message: 'Failed to fetch FAQ settings.',
     });
   }
 };
