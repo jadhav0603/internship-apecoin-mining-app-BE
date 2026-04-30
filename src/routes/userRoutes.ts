@@ -10,7 +10,7 @@ import { upload, updateProfileImage } from '../controllers/uploadController.js';
 const router = express.Router();
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const userProjection =
-  'uid email displayName name photoURL imageUrl plan lastLogin createdAt referredBy referralEarnings referralCount wallet accountType status usdBalance';
+  'uid email displayName name photoURL imageUrl plan lastLogin createdAt referredBy referralEarnings referralCount wallet accountType status usdBalance acceptedTerms';
 
 const handleDeleteAccount = async (req: express.Request, res: express.Response) => {
   try {
@@ -142,6 +142,7 @@ const handleReactivateAccount = async (req: express.Request, res: express.Respon
           referralEarnings: user.referralEarnings ?? 0,
           referralCount: user.referralCount ?? 0,
           status: user.status,
+          acceptedTerms: user.acceptedTerms ?? false,
         },
       });
     }
@@ -164,6 +165,7 @@ const handleReactivateAccount = async (req: express.Request, res: express.Respon
         referralEarnings: user.referralEarnings ?? 0,
         referralCount: user.referralCount ?? 0,
         status: user.status,
+        acceptedTerms: user.acceptedTerms ?? false,
       },
     });
   } catch (error) {
@@ -223,6 +225,7 @@ router.get('/me', authMiddleware, userStatusMiddleware, async (req, res) => {
       accountType: syncedUser.accountType,
       status: syncedUser.status,
       usdBalance: syncedUser.usdBalance ?? 0,
+      acceptedTerms: syncedUser.acceptedTerms ?? false,
       ...walletSummary,
     });
   } catch (error) {
@@ -267,6 +270,31 @@ router.put('/update-profile', authMiddleware, async (req, res) => {
     res.json(user);
   } catch (error) {
     console.error('[userRoutes] update-profile error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+router.put('/terms/accept', authMiddleware, async (req, res) => {
+  try {
+    const uid = req.user?.uid;
+
+    if (!uid) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    const user = await User.findOneAndUpdate(
+      { uid },
+      { $set: { acceptedTerms: true } },
+      { new: true, runValidators: true }
+    ).select(userProjection);
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    res.json(user);
+  } catch (error) {
+    console.error('[userRoutes] accept terms error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

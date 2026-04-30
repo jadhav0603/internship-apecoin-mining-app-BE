@@ -27,6 +27,7 @@ export interface IUser extends Document {
   bannedReason?: string;
   deletedDate?: Date | null;
   wallet?: string;
+  acceptedTerms: boolean;
 
   // Financial
   usdBalance: number;
@@ -71,6 +72,7 @@ const UserSchema: Schema = new Schema(
     bannedReason: { type: String, default: '' },
     deletedDate: { type: Date, default: null },
     wallet: { type: String, default: '' },
+    acceptedTerms: { type: Boolean, default: false },
 
     // Financial
     plan: { type: String, default: 'Free' },
