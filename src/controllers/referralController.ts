@@ -446,26 +446,17 @@ export const applyReferralReward = async (
 export const applyReferral = async (req: Request, res: Response) => {
   try {
     const authenticatedEmail = getRequestEmail(req);
-    const bodyEmail =
-      typeof req.body?.email === 'string' ? normalizeEmail(req.body.email) : null;
     const referralEmail =
       typeof req.body?.referralEmail === 'string'
         ? normalizeEmail(req.body.referralEmail)
         : null;
 
-    const email = authenticatedEmail ?? bodyEmail;
-
-    if (!email || !referralEmail) {
+    if (!authenticatedEmail || !referralEmail) {
       return res.status(400).json({
-        message: 'Both email and referralEmail are required',
+        message: 'Authenticated email and referralEmail are required',
       });
     }
-
-    if (authenticatedEmail && bodyEmail && authenticatedEmail !== bodyEmail) {
-      return res.status(403).json({
-        message: 'You can only apply a referral code for your own account',
-      });
-    }
+    const email = authenticatedEmail;
 
     if (email === referralEmail) {
       return res.status(400).json({
@@ -560,20 +551,11 @@ export const applyReferral = async (req: Request, res: Response) => {
 export const getReferralStats = async (req: Request, res: Response) => {
   try {
     const authenticatedEmail = getRequestEmail(req);
-    const paramEmail =
-      typeof req.params?.email === 'string' ? normalizeEmail(req.params.email) : null;
 
-    if (!authenticatedEmail || !paramEmail) {
-      return res.status(400).json({ message: 'Email is required' });
+    if (!authenticatedEmail) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
-
-    if (authenticatedEmail !== paramEmail) {
-      return res.status(403).json({
-        message: 'You can only view referral stats for your own account',
-      });
-    }
-
-    const stats = await buildReferralStats(paramEmail);
+    const stats = await buildReferralStats(authenticatedEmail);
 
     return res.status(200).json({
       ...stats,

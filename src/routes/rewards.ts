@@ -7,7 +7,9 @@ const router = express.Router();
 
 router.use(authMiddleware, userStatusMiddleware);
 
+router.get('/daily', getDailyRewards);
 router.get('/daily/:email', getDailyRewards);
+router.get('/history', getRewardsHistory);
 router.get('/history/:email', getRewardsHistory);
 router.post('/daily/claim', claimDailyReward);
 

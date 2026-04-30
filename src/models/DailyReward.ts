@@ -4,8 +4,9 @@ export interface IDailyReward extends Document {
   email: string;
   day: number;
   amount: number;
-  status: string;
+  status: 'claimed' | 'withdrawn';
   claimedAt: Date;
+  withdrawnAt: Date | null;
   isActive: boolean;
 }
 
@@ -14,8 +15,9 @@ const DailyRewardSchema: Schema = new Schema(
     email: { type: String, required: true, index: true },
     day: { type: Number, required: true },
     amount: { type: Number, required: true },
-    status: { type: String, default: 'claimed' },
+    status: { type: String, enum: ['claimed', 'withdrawn'], default: 'claimed' },
     claimedAt: { type: Date, default: Date.now },
+    withdrawnAt: { type: Date, default: null },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }

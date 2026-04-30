@@ -86,7 +86,7 @@ const finalizeCompletedSession = (mining: IMining, apeDollarValue: number) => {
   mining.lastUpdated = endTime;
 
   if (mining.status !== 'claimed') {
-    mining.status = 'idle';
+    mining.status = 'withdrawn';
   }
   mining.isActive = false;
 
@@ -190,7 +190,7 @@ const updateMining = (mining: IMining, apeDollarValue: number) => {
   mining.lastUpdated = calcEnd;
 
   if (now >= endTime) {
-    mining.status = 'idle';
+    mining.status = 'withdrawn';
     mining.isActive = false;
     finalizeCompletedSession(mining, apeDollarValue);
   }
@@ -384,7 +384,7 @@ export const stopMiningSession = async (req: Request, res: Response) => {
     const { apeDollarValue, miningMultipliers } = await getGlobalSettings();
 
     mining.currentMiningPoints = 0;
-    mining.status = 'idle';
+    mining.status = 'withdrawn';
     mining.isActive = false;
     mining.lastUpdated = new Date();
 

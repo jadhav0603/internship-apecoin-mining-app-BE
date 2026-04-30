@@ -8,15 +8,6 @@ export const validateWithdrawRequestBody = (
   res: Response,
   next: NextFunction
 ) => {
-  const amount = typeof req.body?.amount === 'number' ? req.body.amount : Number(req.body?.amount);
-
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'amount must be a number greater than 0.',
-    });
-  }
-
   next();
 };
 

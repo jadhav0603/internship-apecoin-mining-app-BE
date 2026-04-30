@@ -52,7 +52,7 @@ const handleDeleteAccount = async (req: express.Request, res: express.Response) 
     const mining = await Mining.findOne({ email: miningEmail });
 
     if (mining && (mining.isActive || mining.status === 'mining')) {
-      mining.status = 'idle';
+      mining.status = 'withdrawn';
       mining.isActive = false;
       mining.lastUpdated = deletedAt;
       if ('miningEndTime' in (mining as unknown as Record<string, unknown>)) {

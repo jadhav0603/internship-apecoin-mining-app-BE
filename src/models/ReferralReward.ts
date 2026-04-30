@@ -20,7 +20,8 @@ export interface IReferralReward extends Document {
   invitee: string;
   reward: number;
   processedEarnings: number;
-  status: 'claimed';
+  status: 'claimed' | 'withdrawn';
+  withdrawnAt: Date | null;
   isActive: boolean;
   rewardHistory: IReferralRewardHistoryEntry[];
   miningStartTime?: Date;
@@ -55,7 +56,8 @@ const ReferralRewardSchema = new Schema(
     invitee: { type: String, required: true, trim: true, lowercase: true },
     reward: { type: Number, default: 0 },
     processedEarnings: { type: Number, default: 0 },
-    status: { type: String, default: 'claimed' },
+    status: { type: String, enum: ['claimed', 'withdrawn'], default: 'claimed' },
+    withdrawnAt: { type: Date, default: null },
     isActive: { type: Boolean, default: true },
     rewardHistory: { type: [ReferralRewardHistorySchema], default: [] },
     miningStartTime: { type: Date },
