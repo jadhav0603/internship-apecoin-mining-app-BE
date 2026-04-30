@@ -166,6 +166,54 @@ const defaultOtherAppsValue = [
   },
 ];
 
+const defaultTermsConditionsValue = {
+  title: 'Terms & Conditions',
+  intro: {
+    heading: 'Welcome to ApeCoin Miner',
+    description:
+      'By using this app, you agree to the following Terms & Conditions.',
+  },
+  sections: [
+    {
+      title: 'License',
+      content:
+        'We grant you a limited, non-exclusive, non-transferable license to use the ApeCoin Miner app for personal use only.',
+    },
+    {
+      title: 'User Responsibilities',
+      points: [
+        'You must be at least 18 years old.',
+        'Keep your account and wallet secure.',
+        'Do not misuse or exploit the system.',
+      ],
+    },
+    {
+      title: 'Mining & Rewards',
+      content:
+        'Rewards are calculated based on activity, hashpower, and app rules. Rewards may change without prior notice.',
+    },
+    {
+      title: 'Withdrawals',
+      content:
+        'All withdrawals are subject to verification and may take time for processing.',
+    },
+    {
+      title: 'Prohibited Activities',
+      points: [
+        'Multiple accounts abuse',
+        'Using bots or automation',
+        'Fraud or manipulation',
+      ],
+    },
+    {
+      title: 'Termination',
+      content:
+        'We reserve the right to suspend or terminate accounts violating our policies.',
+    },
+  ],
+  buttonText: 'Agree & Continue',
+};
+
 dotenv.config();
 
 const run = async () => {
@@ -215,6 +263,13 @@ const run = async () => {
       isActive: true,
       version: 1,
     };
+    const termsConditionsSettingsConfig = {
+      title: 'TermsConditionsSettings',
+      key: 'terms_conditions',
+      value: defaultTermsConditionsValue,
+      isActive: true,
+      version: 1,
+    };
 
     const dailySetting = await GlobalSetting.findOneAndUpdate(
       { title: dailyRewardsConfig.title },
@@ -254,9 +309,14 @@ const run = async () => {
       { $set: otherAppsSettingsConfig },
       { upsert: true, new: true }
     );
+    const termsConditionsSetting = await GlobalSetting.findOneAndUpdate(
+      { key: termsConditionsSettingsConfig.key },
+      { $set: termsConditionsSettingsConfig },
+      { upsert: true, new: true }
+    );
 
     console.log(
-      `Global settings seeded: ${dailySetting.title}, ${referralSetting.title}, ${coreSetting.title}, ${aboutUsSetting.title}, ${faqSetting.title}, ${otherAppsSetting.title}`
+      `Global settings seeded: ${dailySetting.title}, ${referralSetting.title}, ${coreSetting.title}, ${aboutUsSetting.title}, ${faqSetting.title}, ${otherAppsSetting.title}, ${termsConditionsSetting.title}`
     );
   } catch (error) {
     console.error('Failed to seed global settings:', error);

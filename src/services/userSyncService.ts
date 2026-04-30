@@ -44,6 +44,7 @@ export const syncFirebaseUser = async (
       displayName: identity.displayName ?? undefined,
       photoURL: identity.photoURL ?? undefined,
       status: 'active',
+      acceptedTerms: false,
       lastLogin: new Date(),
     });
   } else {

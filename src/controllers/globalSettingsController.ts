@@ -8,6 +8,7 @@ const DAILY_REWARDS_SETTING_TITLE = 'DailyRewardsConstantValues';
 const REFERRAL_SETTING_TITLE = 'ReferralRewardSettings';
 const FAQ_SETTING_KEY = 'FAQ';
 const OTHER_APPS_SETTING_TYPE = 'otherapps';
+const TERMS_CONDITIONS_SETTING_KEY = 'terms_conditions';
 
 type TextSection = {
   title?: string | undefined;
@@ -55,6 +56,22 @@ type OtherApp = {
   badge?: string;
   comingSoon: boolean;
   isActive: boolean;
+};
+
+type TermsSection = {
+  title: string;
+  content?: string;
+  points?: string[];
+};
+
+type TermsConditionsSettings = {
+  title: string;
+  intro?: {
+    heading?: string;
+    description?: string;
+  };
+  sections: TermsSection[];
+  buttonText: string;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -316,6 +333,66 @@ const normalizeOtherApps = (value: unknown): OtherApp[] => {
     .filter((item): item is OtherApp => Boolean(item));
 };
 
+const normalizeTermsConditions = (
+  value: unknown
+): TermsConditionsSettings | null => {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const title = asString(value.title);
+  const buttonText = asString(value.buttonText);
+  const introValue = isRecord(value.intro) ? value.intro : {};
+  const introHeading = asString(introValue.heading);
+  const introDescription = asString(introValue.description);
+  const sections = Array.isArray(value.sections)
+    ? value.sections
+        .map((section): TermsSection | null => {
+          if (!isRecord(section)) {
+            return null;
+          }
+
+          const sectionTitle = asString(section.title);
+          const content = asString(section.content);
+          const points = Array.isArray(section.points)
+            ? section.points
+                .map(point => asString(point))
+                .filter(Boolean)
+            : [];
+
+          if (!sectionTitle || (!content && points.length === 0)) {
+            return null;
+          }
+
+          return {
+            title: sectionTitle,
+            ...(content ? { content } : {}),
+            ...(points.length ? { points } : {}),
+          };
+        })
+        .filter((section): section is TermsSection => Boolean(section))
+    : [];
+
+  if (!title || !buttonText || sections.length === 0) {
+    return null;
+  }
+
+  const terms: TermsConditionsSettings = {
+    title,
+    sections,
+    buttonText,
+  };
+
+  if (introHeading || introDescription) {
+    terms.intro = {
+      ...(introHeading ? { heading: introHeading } : {}),
+      ...(introDescription ? { description: introDescription } : {}),
+    };
+  }
+
+  return terms;
+};
+
 export const getFaqSettings = async (_req: Request, res: Response) => {
   try {
     const faqSetting = await GlobalSetting.findOne({
@@ -354,6 +431,27 @@ export const getOtherAppsSettings = async (_req: Request, res: Response) => {
       type: OTHER_APPS_SETTING_TYPE,
       apps: [],
       message: 'Failed to fetch other apps settings.',
+    });
+  }
+};
+
+export const getTermsConditionsSettings = async (_req: Request, res: Response) => {
+  try {
+    const termsSetting = await GlobalSetting.findOne({
+      key: TERMS_CONDITIONS_SETTING_KEY,
+      isActive: true,
+    }).lean();
+
+    res.status(200).json({
+      key: TERMS_CONDITIONS_SETTING_KEY,
+      value: normalizeTermsConditions(termsSetting?.value),
+    });
+  } catch (error) {
+    console.error('[GlobalSettings] Failed to fetch terms settings:', error);
+    res.status(500).json({
+      key: TERMS_CONDITIONS_SETTING_KEY,
+      value: null,
+      message: 'Failed to fetch terms settings.',
     });
   }
 };
