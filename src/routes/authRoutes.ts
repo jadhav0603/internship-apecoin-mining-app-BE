@@ -61,6 +61,7 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
         referredBy: user.referredBy ?? null,
         referralEarnings: user.referralEarnings ?? 0,
         referralCount: user.referralCount ?? 0,
+        acceptedTerms: user.acceptedTerms ?? false,
 
         // Keep both fields
         usdBalance: user.usdBalance,

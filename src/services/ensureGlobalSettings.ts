@@ -157,6 +157,54 @@ const defaultOtherAppsValue = [
   },
 ];
 
+const defaultTermsConditionsValue = {
+  title: 'Terms & Conditions',
+  intro: {
+    heading: 'Welcome to ApeCoin Miner',
+    description:
+      'By using this app, you agree to the following Terms & Conditions.',
+  },
+  sections: [
+    {
+      title: 'License',
+      content:
+        'We grant you a limited, non-exclusive, non-transferable license to use the ApeCoin Miner app for personal use only.',
+    },
+    {
+      title: 'User Responsibilities',
+      points: [
+        'You must be at least 18 years old.',
+        'Keep your account and wallet secure.',
+        'Do not misuse or exploit the system.',
+      ],
+    },
+    {
+      title: 'Mining & Rewards',
+      content:
+        'Rewards are calculated based on activity, hashpower, and app rules. Rewards may change without prior notice.',
+    },
+    {
+      title: 'Withdrawals',
+      content:
+        'All withdrawals are subject to verification and may take time for processing.',
+    },
+    {
+      title: 'Prohibited Activities',
+      points: [
+        'Multiple accounts abuse',
+        'Using bots or automation',
+        'Fraud or manipulation',
+      ],
+    },
+    {
+      title: 'Termination',
+      content:
+        'We reserve the right to suspend or terminate accounts violating our policies.',
+    },
+  ],
+  buttonText: 'Agree & Continue',
+};
+
 const hasAboutUsContent = (value: unknown): boolean => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return false;
@@ -227,6 +275,14 @@ export const ensureGlobalSettings = async () => {
       version: 1,
     };
 
+    const termsConditionsSettingsConfig = {
+      title: 'TermsConditionsSettings',
+      key: 'terms_conditions',
+      value: defaultTermsConditionsValue,
+      isActive: true,
+      version: 1,
+    };
+
     // Use findOneAndUpdate with upsert: true for atomicity and idempotency
     await Promise.all([
       GlobalSetting.findOneAndUpdate(
@@ -265,6 +321,11 @@ export const ensureGlobalSettings = async () => {
       GlobalSetting.findOneAndUpdate(
         { type: 'otherapps' },
         { $setOnInsert: otherAppsSettingsConfig },
+        { upsert: true, new: true }
+      ),
+      GlobalSetting.findOneAndUpdate(
+        { key: termsConditionsSettingsConfig.key },
+        { $setOnInsert: termsConditionsSettingsConfig },
         { upsert: true, new: true }
       ),
     ]);

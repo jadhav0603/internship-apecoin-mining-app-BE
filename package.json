@@ -46,5 +46,12 @@
     "ts-node": "^10.9.2",
     "tsx": "^4.21.0",
     "typescript": "^6.0.2"
+  },
+  
+  "overrides": {
+    "uuid": ">=14.0.0",
+    "@tootallnate/once": ">=3.0.1",
+    "fast-xml-parser": ">=5.7.0"
   }
+
 }
