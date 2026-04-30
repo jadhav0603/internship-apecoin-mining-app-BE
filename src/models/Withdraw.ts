@@ -79,14 +79,5 @@ const WithdrawSchema = new Schema<IWithdraw>(
 );
 
 WithdrawSchema.index({ userId: 1, status: 1 });
-WithdrawSchema.index(
-  { userId: 1 },
-  {
-    unique: true,
-    partialFilterExpression: {
-      status: 'pending',
-    },
-  }
-);
 
 export default mongoose.model<IWithdraw>('Withdraw', WithdrawSchema);
