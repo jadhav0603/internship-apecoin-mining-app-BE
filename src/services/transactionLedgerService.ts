@@ -538,7 +538,7 @@ const rebuildTransactionLedgerForUser = async (input: {
   const email = normalizeEmail(input.email);
 
   const [rewards, mining, referrals, withdraws] = await Promise.all([
-    DailyReward.find({ email, status: 'claimed' })
+    DailyReward.find({ email })
       .select({ day: 1, amount: 1, claimedAt: 1 })
       .lean(),
     Mining.findOne({ email })

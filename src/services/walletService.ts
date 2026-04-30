@@ -1,3 +1,4 @@
+import type { ClientSession } from 'mongoose';
 import DailyReward from '../models/DailyReward.js';
 import Mining from '../models/Mining.js';
 import ReferralReward from '../models/ReferralReward.js';
@@ -18,6 +19,57 @@ export type WalletBalanceSummary = {
   withdrawnBalance: number;
   walletBalance: number;
   currency: 'APE';
+};
+
+export type ClaimedWalletSummary = {
+  totalBalance: number;
+  mining: number;
+  reward: number;
+  referral: number;
+};
+
+type ClaimedBalanceOptions = {
+  session?: ClientSession;
+};
+
+const sumClaimedMiningBalance = (
+  mining:
+    | {
+        status?: 'mining' | 'claimed' | 'withdrawn';
+        withdrawnAt?: Date | null;
+        withdrawalDate?: Date | null;
+        claimHistory?: Array<{
+          amount?: number;
+          claimedAt?: Date;
+        }>;
+      }
+    | null
+) => {
+  if (!mining || mining.status !== 'claimed') {
+    return 0;
+  }
+
+  const lastWithdrawnAt = mining.withdrawnAt ?? mining.withdrawalDate ?? null;
+  const lastWithdrawnTime =
+    lastWithdrawnAt instanceof Date ? lastWithdrawnAt.getTime() : null;
+
+  return roundWalletAmount(
+    (mining.claimHistory ?? []).reduce((sum, claim) => {
+      const amount = typeof claim?.amount === 'number' ? claim.amount : 0;
+      const claimedAt =
+        claim?.claimedAt instanceof Date ? claim.claimedAt : claim?.claimedAt ? new Date(claim.claimedAt) : null;
+
+      if (!claimedAt || Number.isNaN(claimedAt.getTime())) {
+        return sum;
+      }
+
+      if (lastWithdrawnTime !== null && claimedAt.getTime() <= lastWithdrawnTime) {
+        return sum;
+      }
+
+      return sum + amount;
+    }, 0)
+  );
 };
 
 export const getWalletBalanceSummary = async (
@@ -100,3 +152,76 @@ export const getWalletBalanceSummary = async (
   };
 };
 
+export const getClaimedBalanceBreakdown = async (
+  email: string,
+  options: ClaimedBalanceOptions = {},
+): Promise<ClaimedWalletSummary> => {
+  const normalizedEmail = normalizeEmail(email);
+  const { session } = options;
+
+  const [mining, rewardSummary, referralSummary] = await Promise.all([
+    Mining.findOne({ email: normalizedEmail })
+      .select({
+        status: 1,
+        withdrawnAt: 1,
+        withdrawalDate: 1,
+        claimHistory: 1,
+      })
+      .session(session ?? null)
+      .lean<{
+        status?: 'mining' | 'claimed' | 'withdrawn';
+        withdrawnAt?: Date | null;
+        withdrawalDate?: Date | null;
+        claimHistory?: Array<{
+          amount?: number;
+          claimedAt?: Date;
+        }>;
+      } | null>(),
+    DailyReward.aggregate<{ totalReward: number }>([
+      {
+        $match: {
+          email: normalizedEmail,
+          status: 'claimed',
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalReward: { $sum: '$amount' },
+        },
+      },
+    ]).session(session ?? null),
+    ReferralReward.aggregate<{ totalReferral: number }>([
+      {
+        $match: {
+          referrer: normalizedEmail,
+          status: 'claimed',
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalReferral: { $sum: '$reward' },
+        },
+      },
+    ]).session(session ?? null),
+  ]);
+
+  const miningBalance = sumClaimedMiningBalance(mining);
+  const reward = roundWalletAmount(rewardSummary[0]?.totalReward ?? 0);
+  const referral = roundWalletAmount(referralSummary[0]?.totalReferral ?? 0);
+  const totalBalance = roundWalletAmount(miningBalance + reward + referral);
+
+  return {
+    totalBalance,
+    mining: miningBalance,
+    reward,
+    referral,
+  };
+};
+
+export const getClaimedWalletSummary = async (
+  email: string,
+): Promise<ClaimedWalletSummary> => {
+  return getClaimedBalanceBreakdown(email);
+};

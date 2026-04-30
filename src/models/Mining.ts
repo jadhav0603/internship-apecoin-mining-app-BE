@@ -18,7 +18,7 @@ export interface IClaimHistory {
 export interface IMining extends Document {
   email: string;
   multiplier: number;
-  status: 'mining' | 'idle' | 'claimed';
+  status: 'mining' | 'claimed' | 'withdrawn';
   miningStartTime: Date;
   currentMultiplierStartTime: Date;
   totalEarned: number;
@@ -28,6 +28,7 @@ export interface IMining extends Document {
   selectedMiningPower: string;
   isActive: boolean;
   speed: string;
+  withdrawnAt: Date | null;
   withdrawalDate: Date | null;
   wallet: string | null;
   WithdrawId: string | null;
@@ -65,7 +66,7 @@ const MiningSchema: Schema = new Schema(
   {
     email: { type: String, required: true, unique: true, trim: true, lowercase: true },
     multiplier: { type: Number, default: 1 },
-    status: { type: String, enum: ['mining', 'idle', 'claimed'], default: 'idle' },
+    status: { type: String, enum: ['mining', 'claimed', 'withdrawn'], default: 'mining' },
     miningStartTime: { type: Date },
     currentMultiplierStartTime: { type: Date },
     totalEarned: { type: Number, default: 0 },
@@ -75,6 +76,7 @@ const MiningSchema: Schema = new Schema(
     selectedMiningPower: { type: String, default: '0 - 0' },
     isActive: { type: Boolean, default: false },
     speed: { type: String, default: '1 KH/s' },
+    withdrawnAt: { type: Date, default: null },
     withdrawalDate: { type: Date, default: null },
     wallet: { type: String, default: null },
     WithdrawId: { type: String, default: null },
