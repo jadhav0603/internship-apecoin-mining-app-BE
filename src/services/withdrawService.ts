@@ -23,6 +23,7 @@ export class WithdrawServiceError extends Error {
 type RequestWithdrawInput = {
   userId: string;
   email: string;
+  upiId: string;
 };
 
 type GetWithdrawListInput = {
@@ -40,8 +41,10 @@ const normalizeString = (value: unknown) =>
   typeof value === 'string' ? value.trim() : '';
 
 const normalizeEmail = (value: unknown) => normalizeString(value).toLowerCase();
+const normalizeUpiId = (value: unknown) => normalizeString(value).toLowerCase();
 
 const roundAmount = (value: number) => Number(value.toFixed(6));
+const UPI_ID_REGEX = /^[a-z0-9._-]{2,256}@[a-z][a-z0-9.-]{1,63}$/i;
 
 const assertValidUserId = (userId: unknown) => {
   const normalizedUserId = normalizeString(userId);
@@ -61,6 +64,23 @@ const assertValidEmail = (email: unknown) => {
   }
 
   return normalizedEmail;
+};
+
+const assertValidUpiId = (upiId: unknown) => {
+  const normalizedUpiId = normalizeUpiId(upiId);
+
+  if (!normalizedUpiId) {
+    throw new WithdrawServiceError('UPI ID is required.', 400);
+  }
+
+  if (!UPI_ID_REGEX.test(normalizedUpiId)) {
+    throw new WithdrawServiceError(
+      'UPI ID must be in a valid format like yourname@bank.',
+      400,
+    );
+  }
+
+  return normalizedUpiId;
 };
 
 const assertValidWithdrawId = (id: unknown) => {
@@ -139,6 +159,7 @@ export const requestWithdraw = async (
 ): Promise<IWithdraw> => {
   const userId = assertValidUserId(input.userId);
   const email = assertValidEmail(input.email);
+  const upiId = assertValidUpiId(input.upiId);
 
   const now = new Date();
   const session = await mongoose.startSession();
@@ -175,6 +196,7 @@ export const requestWithdraw = async (
           {
             userId,
             email,
+            upiId,
             amount,
             isActive: true,
             status: 'pending',

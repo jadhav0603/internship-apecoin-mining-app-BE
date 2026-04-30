@@ -11,6 +11,7 @@ export interface IWithdrawBreakdown {
 export interface IWithdraw extends Document {
   userId: string;
   email: string;
+  upiId: string;
   amount: number;
   isActive: boolean;
   status: WithdrawStatus;
@@ -39,6 +40,12 @@ const WithdrawSchema = new Schema<IWithdraw>(
       index: true,
     },
     email: {
+      type: String,
+      required: true,
+      trim: true,
+      lowercase: true,
+    },
+    upiId: {
       type: String,
       required: true,
       trim: true,

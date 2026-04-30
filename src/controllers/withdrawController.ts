@@ -34,6 +34,7 @@ export const handleRequestWithdraw = async (req: Request, res: Response) => {
     const withdraw = await requestWithdraw({
       userId: getRequestUserId(req),
       email: getRequestEmail(req),
+      upiId: req.body?.upiId,
     });
 
     return res.status(201).json({
