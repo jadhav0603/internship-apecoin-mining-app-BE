@@ -122,6 +122,7 @@ const buildMiningStatusPayload = (mining: IMining, apeDollarValue: number, minin
       multiplier: mining.multiplier || 1,
       miningMultipliers,
       miningStartTime: mining.miningStartTime,
+      miningEndTime: sessionEndTime,
       sessionEndTime,
       remainingSeconds,
       currentApeCoins,
