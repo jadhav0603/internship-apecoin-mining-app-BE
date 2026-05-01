@@ -4,7 +4,6 @@ import type { IMining } from '../models/Mining.js';
 import User from '../models/User.js';
 import GlobalSetting from '../models/GlobalSetting.js';
 import { applyReferralReward } from './referralController.js';
-import { recordClaimedMiningTransaction } from '../services/transactionLedgerService.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
 
 const MINING_DECIMAL_PLACES = 6;
@@ -337,14 +336,6 @@ export const claimMining = async (req: Request, res: Response) => {
 
     await user.save();
     await mining.save();
-    await recordClaimedMiningTransaction({
-      email,
-      userId: user.uid,
-      miningId: String(mining._id),
-      entryId: claimedAt.toISOString(),
-      amount: earnedAPE,
-      claimedAt,
-    });
 
     await applyReferralReward(email, 'mining_claim');
 

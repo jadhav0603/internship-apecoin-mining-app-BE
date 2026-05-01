@@ -6,7 +6,6 @@ import ReferralReward, {
   type ReferralRewardTrigger,
 } from '../models/ReferralReward.js';
 import User from '../models/User.js';
-import { recordClaimedReferralTransaction } from '../services/transactionLedgerService.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
 
@@ -372,7 +371,7 @@ export const applyReferralReward = async (
 
   // Step 5: Upsert referralReward Collection
   const rewardCreatedAt = new Date();
-  const referralRecord = await ReferralReward.findOneAndUpdate(
+  await ReferralReward.findOneAndUpdate(
     { referrer: referrerEmail, invitee: inviteeEmail },
     {
       $set: {
@@ -406,22 +405,6 @@ export const applyReferralReward = async (
       },
     }
   );
-
-  const referrerUser = await User.findOne({ email: referrerEmail })
-    .select({ uid: 1, _id: 0 })
-    .lean();
-  if (referrerUser?.uid) {
-    await recordClaimedReferralTransaction({
-      email: referrerEmail,
-      userId: referrerUser.uid,
-      referralId: String(referralRecord._id),
-      entryId: rewardCreatedAt.toISOString(),
-      invitee: inviteeEmail,
-      amount: referralReward,
-      createdAt: rewardCreatedAt,
-      trigger,
-    });
-  }
 
   // Step 7: Save Delta Reference (Update mining doc - handled by caller or here)
   await Mining.updateOne(

@@ -7,7 +7,6 @@ import Withdraw, {
   type IWithdrawBreakdown,
   type WithdrawStatus,
 } from '../models/Withdraw.js';
-import { syncWithdrawTransactions } from './transactionLedgerService.js';
 import { getClaimedBalanceBreakdown } from './walletService.js';
 
 export class WithdrawServiceError extends Error {
@@ -264,12 +263,6 @@ export const requestWithdraw = async (
       throw new WithdrawServiceError('Withdraw request could not be created.', 500);
     }
 
-    try {
-      await syncWithdrawTransactions(savedWithdraw);
-    } catch (syncError) {
-      console.error('[withdraw] syncWithdrawTransactions error:', syncError);
-    }
-
     return savedWithdraw;
   } catch (error) {
     if (isDuplicateKeyError(error)) {
@@ -343,9 +336,7 @@ export const updateWithdrawStatus = async (
   withdraw.isActive = nextStatus === 'pending';
 
   try {
-    const savedWithdraw = await withdraw.save();
-    await syncWithdrawTransactions(savedWithdraw);
-    return savedWithdraw;
+    return await withdraw.save();
   } catch (error) {
     const validationError = buildValidationError(error);
     if (validationError) {
