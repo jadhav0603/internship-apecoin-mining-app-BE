@@ -29,6 +29,9 @@ export interface IUser extends Document {
   deletedDate?: Date | null;
   wallet?: string;
   acceptedTerms: boolean;
+  termsAccepted: boolean;
+  termsAcceptedAt?: Date | null;
+  termsVersion?: string | null;
 
   // Financial
   usdBalance: number;
@@ -75,6 +78,9 @@ const UserSchema: Schema = new Schema(
     deletedDate: { type: Date, default: null },
     wallet: { type: String, default: '' },
     acceptedTerms: { type: Boolean, default: false },
+    termsAccepted: { type: Boolean, default: false },
+    termsAcceptedAt: { type: Date, default: null },
+    termsVersion: { type: String, default: null },
 
     // Financial
     plan: { type: String, default: 'Free' },

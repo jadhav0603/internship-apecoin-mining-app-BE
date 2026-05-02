@@ -2,6 +2,7 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import admin from '../config/firebase.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
+import { buildTermsState } from '../utils/terms.js';
 
 const router = express.Router();
 
@@ -61,7 +62,7 @@ router.post('/sync', async (req: Request, res: Response): Promise<void> => {
         referredBy: user.referredBy ?? null,
         referralEarnings: user.referralEarnings ?? 0,
         referralCount: user.referralCount ?? 0,
-        acceptedTerms: user.acceptedTerms ?? false,
+        ...buildTermsState(user),
 
         // Keep both fields
         usdBalance: user.usdBalance,
