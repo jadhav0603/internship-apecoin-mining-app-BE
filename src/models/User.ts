@@ -20,6 +20,7 @@ export interface IUser extends Document {
   accountType?: string;
   fcmToken?: string;
   referredBy?: string | null;
+  referredAt?: Date | null;
   referralEarnings?: number;
   referralCount?: number;
   status: string;
@@ -65,6 +66,7 @@ const UserSchema: Schema = new Schema(
     accountType: { type: String, default: 'standard' },
     fcmToken: { type: String },
     referredBy: { type: String, default: null, trim: true, lowercase: true },
+    referredAt: { type: Date, default: null },
     referralEarnings: { type: Number, default: 0 },
     referralCount: { type: Number, default: 0 },
     status: { type: String, default: 'active' },
