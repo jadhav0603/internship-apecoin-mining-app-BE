@@ -3,16 +3,16 @@ import Ticket, { type ITicket } from '../models/Ticket.js';
 const TICKET_STATUS = 'PENDING' as const;
 const MAX_TICKET_ID_RETRIES = 3;
 
-type TicketPriority = 'low' | 'medium' | 'high';
-
 export type CreateTicketInput = {
   category?: string;
-  priority?: TicketPriority;
   description?: string;
   attachments?: string[];
   allowContact?: boolean;
   contactEmail?: string | null;
   contactPhone?: string | null;
+  appVersion?: string | null;
+  deviceName?: string | null;
+  osVersion?: string | null;
 };
 
 export class TicketServiceError extends Error {
@@ -50,22 +50,16 @@ const normalizeAttachments = (attachments: unknown) => {
 
 const validateCreateTicketInput = (data: CreateTicketInput) => {
   const category = normalizeString(data.category);
-  const priority = normalizeString(data.priority) as TicketPriority;
   const description = normalizeString(data.description);
   const attachments = normalizeAttachments(data.attachments);
   const contactEmail = normalizeNullableString(data.contactEmail);
   const contactPhone = normalizeNullableString(data.contactPhone);
+  const appVersion = normalizeNullableString(data.appVersion);
+  const deviceName = normalizeNullableString(data.deviceName);
+  const osVersion = normalizeNullableString(data.osVersion);
 
   if (!category) {
     throw new TicketServiceError('Category is required.', 400);
-  }
-
-  if (!priority) {
-    throw new TicketServiceError('Priority is required.', 400);
-  }
-
-  if (!['low', 'medium', 'high'].includes(priority)) {
-    throw new TicketServiceError('Priority must be one of: low, medium, high.', 400);
   }
 
   if (!description) {
@@ -92,12 +86,15 @@ const validateCreateTicketInput = (data: CreateTicketInput) => {
 
   return {
     category,
-    priority,
     description,
     attachments,
     allowContact: data.allowContact,
     contactEmail: data.allowContact ? contactEmail : null,
     contactPhone: data.allowContact ? contactPhone : null,
+    appVersion,
+    deviceName,
+    osVersion,
+    resolution: null,
     status: TICKET_STATUS,
   };
 };

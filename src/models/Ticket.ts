@@ -2,9 +2,6 @@ import mongoose, { Document, Model, Schema } from 'mongoose';
 
 const TICKET_PREFIX = 'TCK';
 const TICKET_STATUS = 'PENDING' as const;
-const TICKET_PRIORITIES = ['low', 'medium', 'high'] as const;
-
-type TicketPriority = (typeof TICKET_PRIORITIES)[number];
 
 interface ITicketCounter extends Document {
   key: string;
@@ -16,12 +13,15 @@ export interface ITicket extends Document {
   ticketId: string;
   userId: string;
   category: string;
-  priority: TicketPriority;
   description: string;
   attachments: string[];
   allowContact: boolean;
   contactEmail: string | null;
   contactPhone: string | null;
+  appVersion: string | null;
+  deviceName: string | null;
+  osVersion: string | null;
+  resolution: string | null;
   status: typeof TICKET_STATUS;
   createdAt: Date;
   updatedAt: Date;
@@ -74,14 +74,6 @@ const TicketSchema = new Schema<ITicket, ITicketModel>(
       minlength: [2, 'category must be at least 2 characters'],
       maxlength: [100, 'category cannot exceed 100 characters'],
     },
-    priority: {
-      type: String,
-      required: [true, 'priority is required'],
-      enum: {
-        values: TICKET_PRIORITIES,
-        message: 'priority must be one of: low, medium, high',
-      },
-    },
     description: {
       type: String,
       required: [true, 'description is required'],
@@ -129,6 +121,30 @@ const TicketSchema = new Schema<ITicket, ITicketModel>(
           value === null || /^[0-9()+\-\s]{7,20}$/.test(value),
         message: 'contactPhone must be a valid phone number',
       },
+    },
+    appVersion: {
+      type: String,
+      default: null,
+      trim: true,
+      set: normalizeNullableString,
+    },
+    deviceName: {
+      type: String,
+      default: null,
+      trim: true,
+      set: normalizeNullableString,
+    },
+    osVersion: {
+      type: String,
+      default: null,
+      trim: true,
+      set: normalizeNullableString,
+    },
+    resolution: {
+      type: String,
+      default: null,
+      trim: true,
+      set: normalizeNullableString,
     },
     status: {
       type: String,
