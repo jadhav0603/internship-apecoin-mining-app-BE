@@ -19,6 +19,7 @@ export interface IUser extends Document {
   imageUrl?: string;
   accountType?: string;
   fcmToken?: string;
+  fcmTokens: string[];
   referredBy?: string | null;
   referredAt?: Date | null;
   referralEarnings?: number;
@@ -32,6 +33,9 @@ export interface IUser extends Document {
   termsAccepted: boolean;
   termsAcceptedAt?: Date | null;
   termsVersion?: string | null;
+  notificationState?: {
+    lastDailyRewardReminderAt?: Date | null;
+  };
 
   // Financial
   usdBalance: number;
@@ -58,6 +62,13 @@ const DeviceSchema = new Schema<IDevice>(
   { _id: false }
 );
 
+const NotificationStateSchema = new Schema(
+  {
+    lastDailyRewardReminderAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
 const UserSchema: Schema = new Schema(
   {
     uid: { type: String, required: true, unique: true, trim: true },
@@ -68,6 +79,7 @@ const UserSchema: Schema = new Schema(
     imageUrl: { type: String },
     accountType: { type: String, default: 'standard' },
     fcmToken: { type: String },
+    fcmTokens: { type: [String], default: [] },
     referredBy: { type: String, default: null, trim: true, lowercase: true },
     referredAt: { type: Date, default: null },
     referralEarnings: { type: Number, default: 0 },
@@ -81,6 +93,12 @@ const UserSchema: Schema = new Schema(
     termsAccepted: { type: Boolean, default: false },
     termsAcceptedAt: { type: Date, default: null },
     termsVersion: { type: String, default: null },
+    notificationState: {
+      type: NotificationStateSchema,
+      default: () => ({
+        lastDailyRewardReminderAt: null,
+      }),
+    },
 
     // Financial
     plan: { type: String, default: 'Free' },

@@ -41,6 +41,7 @@ export interface IMining extends Document {
   claimHistory: IClaimHistory[];
   lastUpdated: Date;
   claimDate: Date;
+  completionNotificationSentAt: Date | null;
   createdDate: Date;
 }
 
@@ -89,9 +90,17 @@ const MiningSchema: Schema = new Schema(
     claimHistory: { type: [ClaimHistorySchema], default: [] },
     lastUpdated: { type: Date, default: Date.now },
     claimDate: { type: Date },
+    completionNotificationSentAt: { type: Date, default: null },
     createdDate: { type: Date, default: Date.now },
   },
   { timestamps: false }
 );
+
+MiningSchema.index({
+  status: 1,
+  isActive: 1,
+  miningStartTime: 1,
+  completionNotificationSentAt: 1,
+});
 
 export default mongoose.model<IMining>('Mining', MiningSchema);

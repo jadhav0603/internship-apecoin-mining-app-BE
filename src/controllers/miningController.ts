@@ -5,6 +5,7 @@ import User from '../models/User.js';
 import GlobalSetting from '../models/GlobalSetting.js';
 import { applyReferralReward } from './referralController.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
+import { notifyMiningStarted } from '../services/appNotificationService.js';
 
 const MINING_DECIMAL_PLACES = 6;
 const DEFAULT_BASE_DOLLAR_VALUE = 0.002;
@@ -381,6 +382,7 @@ export const startMining = async (req: Request, res: Response) => {
         dollarPlanPerSec,
         currentMiningPoints: 0,
         lastUpdated: now,
+        completionNotificationSentAt: null,
         multiplierHistory: [
           {
             multiplier: 1,
@@ -397,6 +399,7 @@ export const startMining = async (req: Request, res: Response) => {
     );
 
     syncAuthoritativeRates(mining, apeDollarValue);
+    notifyMiningStarted(email, selectedHour);
 
     return res.json({
       success: true,

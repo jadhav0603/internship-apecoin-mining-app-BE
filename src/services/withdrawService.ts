@@ -8,6 +8,7 @@ import Withdraw, {
   type WithdrawStatus,
 } from '../models/Withdraw.js';
 import { getClaimedBalanceBreakdown } from './walletService.js';
+import { notifyWithdrawRequestSubmitted } from './appNotificationService.js';
 
 export class WithdrawServiceError extends Error {
   statusCode: number;
@@ -263,6 +264,7 @@ export const requestWithdraw = async (
       throw new WithdrawServiceError('Withdraw request could not be created.', 500);
     }
 
+    notifyWithdrawRequestSubmitted(email, savedWithdraw);
     return savedWithdraw;
   } catch (error) {
     if (isDuplicateKeyError(error)) {
