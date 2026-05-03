@@ -5,8 +5,28 @@ import {
   getTicketById,
   getUserTickets,
 } from '../services/ticketService.js';
+import {
+  createSignedUploadParams,
+  uploadImageBuffer,
+} from '../services/cloudinaryUploadService.js';
+
+type UploadedFile = Express.Multer.File;
+type AttachmentRequest = Request & {
+  files?: UploadedFile[] | { [fieldname: string]: UploadedFile[] };
+};
 
 const getAuthenticatedUserId = (req: Request) => req.user?.uid?.trim() ?? '';
+const getUploadedFiles = (req: AttachmentRequest) => {
+  if (Array.isArray(req.files)) {
+    return req.files;
+  }
+
+  if (req.files && typeof req.files === 'object') {
+    return Object.values(req.files).flat();
+  }
+
+  return [];
+};
 
 const handleTicketError = (res: Response, error: unknown, fallbackMessage: string) => {
   if (error instanceof TicketServiceError) {
@@ -26,6 +46,8 @@ const handleTicketError = (res: Response, error: unknown, fallbackMessage: strin
 export const createTicketController = async (req: Request, res: Response) => {
   try {
     const userId = getAuthenticatedUserId(req);
+    console.log('req.body:', req.body);
+    console.log('req.files:', (req as AttachmentRequest).files);
 
     const ticket = await createTicket(req.body, userId);
 
@@ -36,6 +58,87 @@ export const createTicketController = async (req: Request, res: Response) => {
     });
   } catch (error) {
     return handleTicketError(res, error, '[ticketController] createTicketController error:');
+  }
+};
+
+export const uploadTicketAttachmentsController = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Unauthorized',
+      });
+    }
+
+    const attachmentRequest = req as AttachmentRequest;
+    const files = getUploadedFiles(attachmentRequest);
+
+    console.log('req.body:', req.body);
+    console.log('req.files:', attachmentRequest.files);
+
+    if (!files.length) {
+      return res.status(400).json({
+        success: false,
+        message: 'No attachment files were provided.',
+      });
+    }
+
+    const attachments = await Promise.all(
+      files.map(file =>
+        uploadImageBuffer(file.buffer, file.originalname, {
+          folder: 'apecoin/tickets',
+          transformation: [{ quality: 'auto:good', fetch_format: 'auto' }],
+        }),
+      ),
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Attachments uploaded successfully.',
+      attachments,
+    });
+  } catch (error) {
+    console.log('upload error:', error);
+    const message =
+      error instanceof Error ? error.message : 'Attachment upload failed.';
+    console.error(
+      '[ticketController] uploadTicketAttachmentsController error:',
+      error,
+    );
+    return res.status(500).json({
+      success: false,
+      message,
+    });
+  }
+};
+
+export const getTicketAttachmentSignatureController = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Unauthorized',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      ...createSignedUploadParams('apecoin/tickets'),
+    });
+  } catch (error) {
+    return handleTicketError(
+      res,
+      error,
+      '[ticketController] getTicketAttachmentSignatureController error:',
+    );
   }
 };
 
