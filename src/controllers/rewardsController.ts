@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import DailyReward from '../models/DailyReward.js';
 import GlobalSetting from '../models/GlobalSetting.js';
 import User from '../models/User.js';
+import { notifyDailyRewardClaimSuccess } from '../services/appNotificationService.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
 
 const DEFAULT_FREE_REWARD_USD_VALUES = [0.0012, 0.001533, 0.0018667, 0.002, 0.0025333, 0.0030667, 0.0032];
@@ -293,6 +294,7 @@ export const claimDailyReward = async (req: Request, res: Response) => {
     ).exec();
 
     const walletSummary = await getWalletBalanceSummary(email);
+    notifyDailyRewardClaimSuccess(email, amount, day);
 
     res.status(200).json({
       success: true,

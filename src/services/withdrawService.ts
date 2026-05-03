@@ -8,7 +8,10 @@ import Withdraw, {
   type WithdrawStatus,
 } from '../models/Withdraw.js';
 import { getClaimedBalanceBreakdown } from './walletService.js';
-import { notifyWithdrawRequestSubmitted } from './appNotificationService.js';
+import {
+  notifyWithdrawRequestSubmitted,
+  notifyWithdrawStatusUpdated,
+} from './appNotificationService.js';
 
 export class WithdrawServiceError extends Error {
   statusCode: number;
@@ -333,12 +336,19 @@ export const updateWithdrawStatus = async (
     throw new WithdrawServiceError('Withdraw record not found.', 404);
   }
 
+  const previousStatus = withdraw.status;
   withdraw.status = nextStatus;
   withdraw._lastDashboardEdit = new Date();
   withdraw.isActive = nextStatus === 'pending';
 
   try {
-    return await withdraw.save();
+    const savedWithdraw = await withdraw.save();
+
+    if (previousStatus !== nextStatus) {
+      notifyWithdrawStatusUpdated(savedWithdraw.email, savedWithdraw);
+    }
+
+    return savedWithdraw;
   } catch (error) {
     const validationError = buildValidationError(error);
     if (validationError) {

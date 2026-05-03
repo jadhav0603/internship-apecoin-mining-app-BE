@@ -6,6 +6,10 @@ import ReferralReward, {
   type ReferralRewardTrigger,
 } from '../models/ReferralReward.js';
 import User from '../models/User.js';
+import {
+  notifyReferralJoined,
+  notifyReferralRewardCredited,
+} from '../services/appNotificationService.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
 
@@ -493,6 +497,7 @@ export const applyReferralReward = async (
   );
 
   await syncReferrerReferralSummary(referrerEmail);
+  notifyReferralRewardCredited(referrerEmail, inviteeEmail, referralReward);
 
   return {
     applied: true,
@@ -592,6 +597,7 @@ export const applyReferral = async (req: Request, res: Response) => {
       await syncReferralMiningBaseline(email);
       invitee.referredBy = referralEmail;
       invitee.referredAt = referredAt;
+      notifyReferralJoined(referralEmail, email);
     } else if (!invitee.referredAt) {
       const referredAt = new Date();
 

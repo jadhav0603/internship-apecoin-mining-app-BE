@@ -4,11 +4,20 @@ import User from '../models/User.js';
 import {
   notifyDailyRewardAvailable,
   notifyMiningCompleted,
+  notifyMiningReminder,
+  notifyInactiveUserReminder,
 } from './appNotificationService.js';
 
 const DAILY_REWARD_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MINING_CHECK_INTERVAL_MS = 60 * 1000;
 const DAILY_REWARD_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+const MINING_REMINDER_DELAY_MS = 12 * 60 * 60 * 1000;
+const MINING_REMINDER_REPEAT_MS = 24 * 60 * 60 * 1000;
+const MINING_REMINDER_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+const INACTIVE_USER_DAYS = 3;
+const INACTIVE_USER_WINDOW_MS = INACTIVE_USER_DAYS * 24 * 60 * 60 * 1000;
+const INACTIVE_USER_REPEAT_MS = 3 * 24 * 60 * 60 * 1000;
+const INACTIVE_USER_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 let schedulerStarted = false;
 
@@ -146,6 +155,145 @@ const processDailyRewardAvailabilityNotifications = async () => {
   }
 };
 
+const processMiningReminderNotifications = async () => {
+  const [users, miningSessions] = await Promise.all([
+    User.find({
+      status: 'active',
+      fcmTokens: { $exists: true, $ne: [] },
+    })
+      .select({
+        email: 1,
+        lastLogin: 1,
+        notificationState: 1,
+      })
+      .lean(),
+    Mining.find({})
+      .select({
+        email: 1,
+        status: 1,
+        isActive: 1,
+        miningStartTime: 1,
+        lastUpdated: 1,
+        claimDate: 1,
+        withdrawalDate: 1,
+        withdrawnAt: 1,
+      })
+      .lean(),
+  ]);
+
+  const miningByEmail = new Map(miningSessions.map(session => [session.email, session]));
+  const now = new Date();
+
+  for (const user of users) {
+    const mining = miningByEmail.get(user.email);
+
+    if (mining?.status === 'mining' && mining.isActive) {
+      continue;
+    }
+
+    const lastReminderAt = user.notificationState?.lastMiningReminderAt
+      ? new Date(user.notificationState.lastMiningReminderAt)
+      : null;
+
+    if (
+      lastReminderAt &&
+      now.getTime() - lastReminderAt.getTime() < MINING_REMINDER_REPEAT_MS
+    ) {
+      continue;
+    }
+
+    const lastMiningActivityAt =
+      mining?.withdrawnAt ??
+      mining?.withdrawalDate ??
+      mining?.claimDate ??
+      mining?.lastUpdated ??
+      mining?.miningStartTime ??
+      user.lastLogin;
+
+    if (!lastMiningActivityAt) {
+      continue;
+    }
+
+    if (
+      now.getTime() - new Date(lastMiningActivityAt).getTime() <
+      MINING_REMINDER_DELAY_MS
+    ) {
+      continue;
+    }
+
+    const result = await notifyMiningReminder(user.email);
+    if (result.status === 'failed') {
+      continue;
+    }
+
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          'notificationState.lastMiningReminderAt': now,
+        },
+      },
+    ).exec();
+  }
+};
+
+const processInactiveUserNotifications = async () => {
+  const users = await User.find({
+    status: 'active',
+    fcmTokens: { $exists: true, $ne: [] },
+    lastLogin: {
+      $lte: new Date(Date.now() - INACTIVE_USER_WINDOW_MS),
+    },
+  })
+    .select({
+      email: 1,
+      lastLogin: 1,
+      notificationState: 1,
+    })
+    .lean();
+
+  const now = new Date();
+
+  for (const user of users) {
+    if (!user.lastLogin) {
+      continue;
+    }
+
+    const lastReminderAt = user.notificationState?.lastInactiveReminderAt
+      ? new Date(user.notificationState.lastInactiveReminderAt)
+      : null;
+
+    if (
+      lastReminderAt &&
+      now.getTime() - lastReminderAt.getTime() < INACTIVE_USER_REPEAT_MS
+    ) {
+      continue;
+    }
+
+    const inactiveDays = Math.max(
+      INACTIVE_USER_DAYS,
+      Math.floor(
+        (now.getTime() - new Date(user.lastLogin).getTime()) /
+          (24 * 60 * 60 * 1000),
+      ),
+    );
+
+    const result = await notifyInactiveUserReminder(user.email, inactiveDays);
+    if (result.status === 'failed') {
+      continue;
+    }
+
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          'notificationState.lastInactiveReminderAt': now,
+        },
+      },
+    ).exec();
+  }
+};
+
 const runSafely = async (task: () => Promise<void>, label: string) => {
   try {
     await task();
@@ -169,6 +317,14 @@ export const startNotificationSchedulers = () => {
     processDailyRewardAvailabilityNotifications,
     'initial daily reward scan',
   );
+  void runSafely(
+    processMiningReminderNotifications,
+    'initial mining reminder scan',
+  );
+  void runSafely(
+    processInactiveUserNotifications,
+    'initial inactive user scan',
+  );
 
   setInterval(() => {
     void runSafely(
@@ -183,4 +339,18 @@ export const startNotificationSchedulers = () => {
       'daily reward reminder scan',
     );
   }, DAILY_REWARD_CHECK_INTERVAL_MS);
+
+  setInterval(() => {
+    void runSafely(
+      processMiningReminderNotifications,
+      'mining reminder scan',
+    );
+  }, MINING_REMINDER_CHECK_INTERVAL_MS);
+
+  setInterval(() => {
+    void runSafely(
+      processInactiveUserNotifications,
+      'inactive user scan',
+    );
+  }, INACTIVE_USER_CHECK_INTERVAL_MS);
 };

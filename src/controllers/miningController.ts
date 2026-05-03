@@ -5,7 +5,11 @@ import User from '../models/User.js';
 import GlobalSetting from '../models/GlobalSetting.js';
 import { applyReferralReward } from './referralController.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
-import { notifyMiningStarted } from '../services/appNotificationService.js';
+import {
+  notifyMiningClaimSuccess,
+  notifyMiningStarted,
+  notifyMiningStopped,
+} from '../services/appNotificationService.js';
 
 const MINING_DECIMAL_PLACES = 6;
 const DEFAULT_BASE_DOLLAR_VALUE = 0.002;
@@ -488,6 +492,7 @@ export const claimMining = async (req: Request, res: Response) => {
     await mining.save();
 
     await applyReferralReward(email, 'mining_claim');
+    notifyMiningClaimSuccess(email, earnedAPE);
 
     const walletSummary = await getWalletBalanceSummary(email);
 
@@ -543,6 +548,7 @@ export const stopMiningSession = async (req: Request, res: Response) => {
     }
 
     await mining.save();
+    notifyMiningStopped(email);
 
     return res.json({
       success: true,

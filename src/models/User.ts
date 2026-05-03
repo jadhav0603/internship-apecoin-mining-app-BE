@@ -35,6 +35,8 @@ export interface IUser extends Document {
   termsVersion?: string | null;
   notificationState?: {
     lastDailyRewardReminderAt?: Date | null;
+    lastMiningReminderAt?: Date | null;
+    lastInactiveReminderAt?: Date | null;
   };
 
   // Financial
@@ -65,6 +67,8 @@ const DeviceSchema = new Schema<IDevice>(
 const NotificationStateSchema = new Schema(
   {
     lastDailyRewardReminderAt: { type: Date, default: null },
+    lastMiningReminderAt: { type: Date, default: null },
+    lastInactiveReminderAt: { type: Date, default: null },
   },
   { _id: false }
 );
@@ -97,6 +101,8 @@ const UserSchema: Schema = new Schema(
       type: NotificationStateSchema,
       default: () => ({
         lastDailyRewardReminderAt: null,
+        lastMiningReminderAt: null,
+        lastInactiveReminderAt: null,
       }),
     },
 
