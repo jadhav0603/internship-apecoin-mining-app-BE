@@ -2,6 +2,7 @@ import type { ClientSession } from 'mongoose';
 import DailyReward from '../models/DailyReward.js';
 import Mining from '../models/Mining.js';
 import ReferralReward from '../models/ReferralReward.js';
+import { getMiningClaimStatus } from '../utils/miningClaimHistory.js';
 
 const WALLET_DECIMAL_PLACES = 6;
 
@@ -17,6 +18,10 @@ export type WalletBalanceSummary = {
   totalEarnedBalance: number;
   withdrawnBalance: number;
   walletBalance: number;
+  totalBalance: number;
+  miningAmount: number;
+  rewardAmount: number;
+  referralAmount: number;
   currency: 'APE';
 };
 
@@ -37,9 +42,12 @@ const sumMiningClaimHistory = (
         status?: 'mining' | 'claimed' | 'withdrawn';
         withdrawnAt?: Date | null;
         withdrawalDate?: Date | null;
+        WithdrawId?: string | null;
         claimHistory?: Array<{
           amount?: number;
           claimedAt?: Date;
+          status?: 'mining' | 'claimed' | 'withdrawn';
+          withdrawalId?: string | null;
         }>;
       }
     | null,
@@ -48,10 +56,6 @@ const sumMiningClaimHistory = (
   if (!mining) {
     return 0;
   }
-
-  const lastWithdrawnAt = mining.withdrawnAt ?? mining.withdrawalDate ?? null;
-  const lastWithdrawnTime =
-    lastWithdrawnAt instanceof Date ? lastWithdrawnAt.getTime() : null;
 
   return roundWalletAmount(
     (mining.claimHistory ?? []).reduce((sum, claim) => {
@@ -63,8 +67,7 @@ const sumMiningClaimHistory = (
         return sum;
       }
 
-      const isWithdrawnClaim =
-        lastWithdrawnTime !== null && claimedAt.getTime() <= lastWithdrawnTime;
+      const isWithdrawnClaim = getMiningClaimStatus(claim, mining) === 'withdrawn';
 
       if (mode === 'claimed' && isWithdrawnClaim) {
         return sum;
@@ -92,7 +95,7 @@ const sumClaimedMiningBalance = (
       }
     | null
 ) => {
-  if (!mining || mining.status !== 'claimed') {
+  if (!mining) {
     return 0;
   }
 
@@ -104,9 +107,12 @@ const sumWithdrawnMiningBalance = (
     | {
         withdrawnAt?: Date | null;
         withdrawalDate?: Date | null;
+        WithdrawId?: string | null;
         claimHistory?: Array<{
           amount?: number;
           claimedAt?: Date;
+          status?: 'mining' | 'claimed' | 'withdrawn';
+          withdrawalId?: string | null;
         }>;
       }
     | null
@@ -126,14 +132,24 @@ export const getWalletBalanceSummary = async (
   const [mining, claimedRewardsSummary, withdrawnRewardsSummary, claimedReferralSummary, withdrawnReferralSummary] =
     await Promise.all([
       Mining.findOne({ email: normalizedEmail })
-        .select({ status: 1, withdrawnAt: 1, withdrawalDate: 1, claimHistory: 1, _id: 0 })
+        .select({
+          status: 1,
+          withdrawnAt: 1,
+          withdrawalDate: 1,
+          WithdrawId: 1,
+          claimHistory: 1,
+          _id: 0,
+        })
         .lean<{
           status?: 'mining' | 'claimed' | 'withdrawn';
           withdrawnAt?: Date | null;
           withdrawalDate?: Date | null;
+          WithdrawId?: string | null;
           claimHistory?: Array<{
             amount?: number;
             claimedAt?: Date;
+            status?: 'mining' | 'claimed' | 'withdrawn';
+            withdrawalId?: string | null;
           }>;
         } | null>(),
       DailyReward.aggregate<{ totalRewards: number }>([
@@ -228,6 +244,10 @@ export const getWalletBalanceSummary = async (
     totalEarnedBalance,
     withdrawnBalance,
     walletBalance,
+    totalBalance: walletBalance,
+    miningAmount: miningBalance,
+    rewardAmount: rewardsBalance,
+    referralAmount: referralBalance,
     currency: 'APE',
   };
 };
@@ -245,6 +265,7 @@ export const getClaimedBalanceBreakdown = async (
         status: 1,
         withdrawnAt: 1,
         withdrawalDate: 1,
+        WithdrawId: 1,
         claimHistory: 1,
       })
       .session(session ?? null)
@@ -252,9 +273,12 @@ export const getClaimedBalanceBreakdown = async (
         status?: 'mining' | 'claimed' | 'withdrawn';
         withdrawnAt?: Date | null;
         withdrawalDate?: Date | null;
+        WithdrawId?: string | null;
         claimHistory?: Array<{
           amount?: number;
           claimedAt?: Date;
+          status?: 'mining' | 'claimed' | 'withdrawn';
+          withdrawalId?: string | null;
         }>;
       } | null>(),
     DailyReward.aggregate<{ totalReward: number }>([

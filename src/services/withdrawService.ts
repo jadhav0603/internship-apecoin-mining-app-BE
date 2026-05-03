@@ -8,6 +8,7 @@ import Withdraw, {
   type WithdrawStatus,
 } from '../models/Withdraw.js';
 import { getClaimedBalanceBreakdown } from './walletService.js';
+import { getMiningClaimStatus } from '../utils/miningClaimHistory.js';
 import {
   notifyWithdrawRequestSubmitted,
   notifyWithdrawStatusUpdated,
@@ -218,22 +219,29 @@ export const requestWithdraw = async (
 
       savedWithdraw = withdraw;
 
+      const mining = await Mining.findOne({ email }).session(session);
+      if (mining) {
+        let updatedMiningClaims = 0;
+
+        mining.claimHistory.forEach(claim => {
+          if (getMiningClaimStatus(claim, mining) !== 'claimed') {
+            return;
+          }
+
+          claim.status = 'withdrawn';
+          claim.withdrawalId = String(withdraw._id);
+          updatedMiningClaims += 1;
+        });
+
+        if (updatedMiningClaims > 0) {
+          mining.withdrawnAt = now;
+          mining.withdrawalDate = now;
+          mining.WithdrawId = String(withdraw._id);
+          await mining.save({ session });
+        }
+      }
+
       await Promise.all([
-        Mining.updateMany(
-          {
-            email,
-            status: 'claimed',
-          },
-          {
-            $set: {
-              status: 'withdrawn',
-              withdrawnAt: now,
-              withdrawalDate: now,
-              WithdrawId: String(withdraw._id),
-            },
-          },
-          { session }
-        ),
         DailyReward.updateMany(
           {
             email,

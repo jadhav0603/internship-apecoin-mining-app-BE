@@ -13,6 +13,8 @@ export interface IMultiplierHistory {
 export interface IClaimHistory {
   amount: number;
   claimedAt: Date;
+  status?: 'mining' | 'claimed' | 'withdrawn';
+  withdrawalId?: string | null;
 }
 
 export interface IMining extends Document {
@@ -59,6 +61,12 @@ const ClaimHistorySchema = new Schema(
   {
     amount: { type: Number, required: true },
     claimedAt: { type: Date, required: true },
+    status: {
+      type: String,
+      enum: ['mining', 'claimed', 'withdrawn'],
+      default: 'claimed',
+    },
+    withdrawalId: { type: String, default: null },
   },
   { _id: false }
 );

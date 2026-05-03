@@ -482,6 +482,8 @@ export const claimMining = async (req: Request, res: Response) => {
     mining.claimHistory.push({
       amount: round(earnedAPE),
       claimedAt,
+      status: 'claimed',
+      withdrawalId: null,
     });
     mining.claimDate = claimedAt;
     mining.currentMiningPoints = 0;

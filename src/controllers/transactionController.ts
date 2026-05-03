@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import DailyReward from '../models/DailyReward.js';
 import Mining from '../models/Mining.js';
 import ReferralReward from '../models/ReferralReward.js';
+import { getMiningClaimStatus } from '../utils/miningClaimHistory.js';
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const getRequestEmail = (req: Request) =>
@@ -91,6 +92,9 @@ export const getTransactionHistory = async (req: Request, res: Response) => {
       Mining.find({ email })
         .select({
           status: 1,
+          withdrawnAt: 1,
+          withdrawalDate: 1,
+          WithdrawId: 1,
           currentMiningPoints: 1,
           claimHistory: 1,
           claimDate: 1,
@@ -122,7 +126,6 @@ export const getTransactionHistory = async (req: Request, res: Response) => {
 
     const miningTransactions: TransactionHistoryItem[] = miningRecords.flatMap(
       mining => {
-        const miningStatus = normalizeHistoryStatus(mining.status, 'mining');
         const fallbackDate = toSafeDate(
           mining.claimDate ?? mining.lastUpdated ?? mining.createdDate
         );
@@ -138,7 +141,7 @@ export const getTransactionHistory = async (req: Request, res: Response) => {
               type: 'mining',
               title: 'Mining Reward',
               amount,
-              status: miningStatus,
+              status: getMiningClaimStatus(claim, mining),
               date: toSafeDate(claim.claimedAt, fallbackDate),
               isCredit: true,
             };
@@ -148,7 +151,7 @@ export const getTransactionHistory = async (req: Request, res: Response) => {
           );
 
         const activeMiningAmount = roundAmount(mining.currentMiningPoints ?? 0);
-        if (miningStatus !== 'mining' || activeMiningAmount <= 0) {
+        if (normalizeHistoryStatus(mining.status, 'mining') !== 'mining' || activeMiningAmount <= 0) {
           return claimItems;
         }
 
