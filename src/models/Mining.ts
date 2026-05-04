@@ -28,7 +28,7 @@ export interface IMining extends Document {
   wallet: string | null;
   WithdrawId: string | null;
   baseDollarValue: number;
-  dollarToApeRate: number;
+  dollarToBonkRate: number;
   adsWatchedCount: number;
   isPaidPlan: boolean;
   dollarPlanPerSec: number;

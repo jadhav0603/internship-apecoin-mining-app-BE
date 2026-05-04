@@ -24,22 +24,48 @@ import {
 const MINING_DECIMAL_PLACES = 6;
 const DEFAULT_BASE_DOLLAR_VALUE = 0.002;
 const DEFAULT_DOLLAR_TO_BONK_RATE = 0.1;
+const MAX_SESSION_HOURS = 24 * 30;
+const MAX_MINING_POINTS = 1_000_000_000_000;
 
 const round = (n: number) => Number(n.toFixed(MINING_DECIMAL_PLACES));
 
 const getEmail = (req: Request) => req.user?.email?.trim().toLowerCase() || null;
 
+const clampNumber = (value: number, min: number, max: number) =>
+  Math.min(Math.max(value, min), max);
+
+const asValidDate = (value: unknown): Date | null => {
+  const date = value instanceof Date ? value : value ? new Date(value as string) : null;
+  if (!date || Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  return date;
+};
+
+const getSafeSelectedHour = (mining: Pick<IMining, 'selectedHour'>) => {
+  const rawSelectedHour = Number(mining.selectedHour);
+
+  if (!Number.isFinite(rawSelectedHour) || rawSelectedHour <= 0) {
+    return 1;
+  }
+
+  return clampNumber(Math.floor(rawSelectedHour), 1, MAX_SESSION_HOURS);
+};
+
 const getSessionEndTime = (mining: IMining) => {
-  const totalSec = (mining.selectedHour || 1) * 3600;
-  return new Date(new Date(mining.miningStartTime ?? Date.now()).getTime() + totalSec * 1000);
+  const sessionStart = asValidDate(mining.miningStartTime) ?? new Date();
+  const totalSec = getSafeSelectedHour(mining) * 3600;
+  return new Date(sessionStart.getTime() + totalSec * 1000);
 };
 
 const getRemainingSeconds = (mining: IMining) => {
-  if (!mining.miningStartTime) {
+  const sessionStart = asValidDate(mining.miningStartTime);
+  if (!sessionStart) {
     return 0;
   }
 
-  const endTime = getSessionEndTime(mining);
+  const endTime = new Date(sessionStart.getTime() + getSafeSelectedHour(mining) * 3600 * 1000);
   return Math.max(0, Math.floor((endTime.getTime() - Date.now()) / 1000));
 };
 
@@ -164,22 +190,31 @@ const calculateExpectedCoins = (
   apeDollarValue: number,
   untilTime?: Date,
 ) => {
-  if (!mining.isActive || !mining.miningStartTime) {
+  if (!mining.isActive) {
     return 0;
   }
 
-  const sessionStart = new Date(mining.miningStartTime);
+  const sessionStart = asValidDate(mining.miningStartTime);
+  if (!sessionStart) {
+    return 0;
+  }
+
   const sessionEnd = getSessionEndTime(mining);
-  const calcUntil = untilTime
-    ? new Date(Math.min(untilTime.getTime(), sessionEnd.getTime()))
-    : new Date(Math.min(Date.now(), sessionEnd.getTime()));
+  const requestedUntil = asValidDate(untilTime) ?? new Date();
+  const calcUntil = new Date(
+    clampNumber(requestedUntil.getTime(), sessionStart.getTime(), sessionEnd.getTime()),
+  );
 
   if (calcUntil <= sessionStart) {
     return 0;
   }
 
   const dollarToBonkRate = getDollarToBonkRate(mining, apeDollarValue);
-  const totalSessionSeconds = (calcUntil.getTime() - sessionStart.getTime()) / 1000;
+  const totalSessionSeconds = clampNumber(
+    (calcUntil.getTime() - sessionStart.getTime()) / 1000,
+    0,
+    getSafeSelectedHour(mining) * 3600,
+  );
   const history = [...(mining.multiplierHistory || [])].sort(
     (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime(),
   );
@@ -188,42 +223,88 @@ const calculateExpectedCoins = (
   let expectedCoins = 0;
 
   for (const historyItem of history) {
+    const historyStart = asValidDate(historyItem.startTime);
+    if (!historyStart) {
+      continue;
+    }
+
     const segmentStart = new Date(
-      Math.max(sessionStart.getTime(), new Date(historyItem.startTime).getTime()),
+      Math.max(sessionStart.getTime(), historyStart.getTime()),
     );
-    const rawSegmentEnd = historyItem.endTime ? new Date(historyItem.endTime) : calcUntil;
+    const rawSegmentEnd = asValidDate(historyItem.endTime) ?? calcUntil;
     const segmentEnd = new Date(Math.min(calcUntil.getTime(), rawSegmentEnd.getTime()));
-    const durationSeconds = (segmentEnd.getTime() - segmentStart.getTime()) / 1000;
+    const durationSeconds = clampNumber(
+      (segmentEnd.getTime() - segmentStart.getTime()) / 1000,
+      0,
+      totalSessionSeconds - coveredSeconds,
+    );
 
     if (durationSeconds <= 0) {
       continue;
     }
 
-    expectedCoins +=
-      durationSeconds *
-      getTotalRatePerSecond(
-        mining,
-        historyItem.multiplier || 1,
-        dollarToBonkRate,
-      );
+    expectedCoins = clampNumber(
+      expectedCoins +
+        durationSeconds *
+          getTotalRatePerSecond(
+            mining,
+            historyItem.multiplier || 1,
+            dollarToBonkRate,
+          ),
+      0,
+      MAX_MINING_POINTS,
+    );
     coveredSeconds += durationSeconds;
+
+    if (coveredSeconds >= totalSessionSeconds || expectedCoins >= MAX_MINING_POINTS) {
+      break;
+    }
   }
 
   if (coveredSeconds < totalSessionSeconds) {
-    expectedCoins +=
-      (totalSessionSeconds - coveredSeconds) *
-      getTotalRatePerSecond(
-        mining,
-        mining.multiplier || 1,
-        dollarToBonkRate,
-      );
+    expectedCoins = clampNumber(
+      expectedCoins +
+        (totalSessionSeconds - coveredSeconds) *
+          getTotalRatePerSecond(
+            mining,
+            mining.multiplier || 1,
+            dollarToBonkRate,
+          ),
+      0,
+      MAX_MINING_POINTS,
+    );
   }
 
-  return round(expectedCoins);
+  return round(clampNumber(expectedCoins, 0, MAX_MINING_POINTS));
+};
+
+const recomputeCurrentMiningPoints = (
+  mining: IMining,
+  apeDollarValue: number,
+  serverNow = new Date(),
+) => {
+  if (mining.status !== 'mining' || !mining.isActive) {
+    return;
+  }
+
+  const sessionStart = asValidDate(mining.miningStartTime);
+  if (!sessionStart) {
+    mining.currentMiningPoints = 0;
+    mining.lastUpdated = serverNow;
+    return;
+  }
+
+  const sessionEnd = getSessionEndTime(mining);
+  const calcUntil = new Date(
+    clampNumber(serverNow.getTime(), sessionStart.getTime(), sessionEnd.getTime()),
+  );
+
+  mining.currentMiningPoints = calculateExpectedCoins(mining, apeDollarValue, calcUntil);
+  mining.lastUpdated = calcUntil;
 };
 
 const finalizeCompletedSession = (mining: IMining, apeDollarValue: number) => {
-  if (!mining.isActive || !mining.miningStartTime) {
+  if (!mining.isActive || !asValidDate(mining.miningStartTime)) {
     return;
   }
 
@@ -232,8 +313,7 @@ const finalizeCompletedSession = (mining: IMining, apeDollarValue: number) => {
     return;
   }
 
-  mining.currentMiningPoints = calculateExpectedCoins(mining, apeDollarValue, endTime);
-  mining.lastUpdated = endTime;
+  recomputeCurrentMiningPoints(mining, apeDollarValue, endTime);
 
   const currentHistory =
     mining.multiplierHistory?.[mining.multiplierHistory.length - 1] || null;
@@ -306,26 +386,7 @@ const updateMining = (mining: IMining, apeDollarValue: number) => {
   }
 
   syncAuthoritativeRates(mining, apeDollarValue);
-
-  const now = new Date();
-  const endTime = getSessionEndTime(mining);
-  const calcEnd = now > endTime ? endTime : now;
-  const last = new Date(mining.lastUpdated || mining.miningStartTime);
-  const seconds = (calcEnd.getTime() - last.getTime()) / 1000;
-
-  if (seconds <= 0) {
-    return;
-  }
-
-  const earned =
-    getTotalRatePerSecond(
-      mining,
-      mining.multiplier || 1,
-      mining.dollarToBonkRate,
-    ) * seconds;
-
-  mining.currentMiningPoints = round((mining.currentMiningPoints || 0) + earned);
-  mining.lastUpdated = calcEnd;
+  recomputeCurrentMiningPoints(mining, apeDollarValue, new Date());
 };
 
 const completeMiningSessionIfNeeded = async (
