@@ -18,14 +18,32 @@ export const getLeaderboard = async (req: Request, res: Response) => {
 
     // Aggregate: join Mining → User, compute combined score
     const results = await Mining.aggregate([
-      // 1. Only include users with at least some earned amount
       {
-        $project: {
-          email: 1,
-          totalEarned: { $ifNull: ['$totalEarned', 0] },
+        $match: {
+          isActive: true,
         },
       },
-      // 2. Join with users collection
+      {
+        $group: {
+          _id: '$email',
+          totalEarned: {
+            $sum: {
+              $cond: [
+                { $ne: ['$claimDate', null] },
+                { $ifNull: ['$totalEarned', 0] },
+                0,
+              ],
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          email: '$_id',
+          totalEarned: 1,
+        },
+      },
       {
         $lookup: {
           from: 'users',
@@ -34,15 +52,12 @@ export const getLeaderboard = async (req: Request, res: Response) => {
           as: 'userData',
         },
       },
-      // 3. Only keep documents that have a matching user
       { $match: { 'userData.0': { $exists: true } } },
-      // 4. Flatten the user array
       {
         $addFields: {
           user: { $arrayElemAt: ['$userData', 0] },
         },
       },
-      // 5. Compute final score
       {
         $addFields: {
           score: {
@@ -53,11 +68,8 @@ export const getLeaderboard = async (req: Request, res: Response) => {
           },
         },
       },
-      // 6. Sort by score descending
       { $sort: { score: -1 } },
-      // 7. Limit results
       { $limit: limit },
-      // 8. Shape final output
       {
         $project: {
           _id: 0,
@@ -101,9 +113,29 @@ export const getLeaderboard = async (req: Request, res: Response) => {
 export const buildLeaderboardSnapshot = async (limit = 20) => {
   const results = await Mining.aggregate([
     {
+      $match: {
+        isActive: true,
+      },
+    },
+    {
+      $group: {
+        _id: '$email',
+        totalEarned: {
+          $sum: {
+            $cond: [
+              { $ne: ['$claimDate', null] },
+              { $ifNull: ['$totalEarned', 0] },
+              0,
+            ],
+          },
+        },
+      },
+    },
+    {
       $project: {
-        email: 1,
-        totalEarned: { $ifNull: ['$totalEarned', 0] },
+        _id: 0,
+        email: '$_id',
+        totalEarned: 1,
       },
     },
     {

@@ -21,6 +21,7 @@ import globalSettingsRoutes from './routes/globalSettingsRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import { ensureGlobalSettings } from './services/ensureGlobalSettings.js';
 import { buildLeaderboardSnapshot } from './controllers/leaderboardController.js';
+import { getMiningStatusRecord } from './services/miningSessionService.js';
 import { startNotificationSchedulers } from './services/notificationSchedulerService.js';
 
 dotenv.config();
@@ -93,8 +94,8 @@ const watchMiningCollection = () => {
       const doc = change.fullDocument;
       if (!doc?.email) return;
 
-      // Emit mining update to that user's room
-      io.to(`mining:${doc.email}`).emit('mining_update', doc);
+      const latestMiningState = await getMiningStatusRecord(doc.email);
+      io.to(`mining:${doc.email}`).emit('mining_update', latestMiningState ?? doc);
       // console.log(`[changeStream] emitted mining_update to mining:${doc.email}`);
 
       // Also broadcast leaderboard update to anyone watching the leaderboard

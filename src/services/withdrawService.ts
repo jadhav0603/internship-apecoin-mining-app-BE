@@ -1,6 +1,5 @@
 import mongoose, { type ClientSession } from 'mongoose';
 import DailyReward from '../models/DailyReward.js';
-import Mining from '../models/Mining.js';
 import ReferralReward from '../models/ReferralReward.js';
 import Withdraw, {
   type IWithdraw,
@@ -8,7 +7,7 @@ import Withdraw, {
   type WithdrawStatus,
 } from '../models/Withdraw.js';
 import { getClaimedBalanceBreakdown } from './walletService.js';
-import { getMiningClaimStatus } from '../utils/miningClaimHistory.js';
+import { replaceWithWithdrawnMiningDocuments } from './miningSessionService.js';
 import {
   notifyWithdrawRequestSubmitted,
   notifyWithdrawStatusUpdated,
@@ -174,6 +173,7 @@ export const requestWithdraw = async (
       const existingPendingWithdraw = await Withdraw.findOne({
         userId,
         status: 'pending',
+        isActive: true,
       })
         .session(session)
         .select({ _id: 1 })
@@ -219,33 +219,19 @@ export const requestWithdraw = async (
 
       savedWithdraw = withdraw;
 
-      const mining = await Mining.findOne({ email }).session(session);
-      if (mining) {
-        let updatedMiningClaims = 0;
-
-        mining.claimHistory.forEach(claim => {
-          if (getMiningClaimStatus(claim, mining) !== 'claimed') {
-            return;
-          }
-
-          claim.status = 'withdrawn';
-          claim.withdrawalId = String(withdraw._id);
-          updatedMiningClaims += 1;
-        });
-
-        if (updatedMiningClaims > 0) {
-          mining.withdrawnAt = now;
-          mining.withdrawalDate = now;
-          mining.WithdrawId = String(withdraw._id);
-          await mining.save({ session });
-        }
-      }
+      await replaceWithWithdrawnMiningDocuments(
+        email,
+        String(withdraw._id),
+        now,
+        { session }
+      );
 
       await Promise.all([
         DailyReward.updateMany(
           {
             email,
             status: 'claimed',
+            isActive: true,
           },
           {
             $set: {
@@ -259,6 +245,7 @@ export const requestWithdraw = async (
           {
             referrer: email,
             status: 'claimed',
+            isActive: true,
           },
           {
             $set: {
@@ -300,10 +287,12 @@ export const getWithdrawList = async (
   const filters: {
     userId: string;
     status?: WithdrawStatus;
-  } = { userId };
+    isActive?: boolean;
+  } = { userId, isActive: true };
 
   if (typeof input.status !== 'undefined') {
-    filters.status = assertValidStatus(input.status);
+    const normalizedStatus = assertValidStatus(input.status);
+    filters.status = normalizedStatus;
   }
 
   return Withdraw.find(filters).sort({ createdAt: -1 }).exec();
@@ -319,6 +308,7 @@ export const getWithdrawById = async (
   const withdraw = await Withdraw.findOne({
     _id: normalizedId,
     userId: normalizedUserId,
+    isActive: true,
   }).exec();
 
   if (!withdraw) {
@@ -338,6 +328,7 @@ export const updateWithdrawStatus = async (
   const withdraw = await Withdraw.findOne({
     _id: normalizedId,
     userId: normalizedUserId,
+    isActive: true,
   }).exec();
 
   if (!withdraw) {
@@ -347,7 +338,6 @@ export const updateWithdrawStatus = async (
   const previousStatus = withdraw.status;
   withdraw.status = nextStatus;
   withdraw._lastDashboardEdit = new Date();
-  withdraw.isActive = nextStatus === 'pending';
 
   try {
     const savedWithdraw = await withdraw.save();

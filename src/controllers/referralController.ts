@@ -1,11 +1,11 @@
 import type { Request, Response } from 'express';
 import DailyReward from '../models/DailyReward.js';
 import GlobalSetting from '../models/GlobalSetting.js';
-import Mining from '../models/Mining.js';
 import ReferralReward, {
   type ReferralRewardTrigger,
 } from '../models/ReferralReward.js';
 import User from '../models/User.js';
+import { getMiningClaimAggregate } from '../services/miningSessionService.js';
 import {
   notifyReferralJoined,
   notifyReferralRewardCredited,
@@ -138,31 +138,43 @@ const getReferralPercentage = async () => {
 };
 
 const syncReferralMiningBaseline = async (email: string) => {
-  const mining = await Mining.findOne({ email })
-    .select({ totalEarned: 1, _id: 0 })
+  const mining = await getMiningClaimAggregate(email);
+  const baselineTotalEarned = roundReferralAmount(mining.totalClaimedAmount);
+  const invitee = await User.findOne({ email })
+    .select({ referredBy: 1, _id: 0 })
     .lean();
+  const referrerEmail = invitee?.referredBy ? normalizeEmail(invitee.referredBy) : null;
 
-  const baselineTotalEarned = roundReferralAmount(mining?.totalEarned ?? 0);
-
-  await Mining.updateOne(
-    { email },
-    {
-      $set: {
-        previousTotalEarned: baselineTotalEarned,
+  if (referrerEmail) {
+    await ReferralReward.findOneAndUpdate(
+      { referrer: referrerEmail, invitee: normalizeEmail(email), isActive: true },
+      {
+        $setOnInsert: {
+          reward: 0,
+          status: 'claimed',
+          isActive: true,
+        },
+        $set: {
+          isActive: true,
+          ...(mining.latestMiningStartTime
+            ? { miningStartTime: mining.latestMiningStartTime }
+            : {}),
+        },
+        $max: {
+          processedEarnings: baselineTotalEarned,
+        },
       },
-    }
-  );
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+  }
 
   return baselineTotalEarned;
 };
 
 const getTotalInviteeEarnings = async (email: string) => {
-  const mining = await Mining.findOne({ email })
-    .select({ totalEarned: 1, miningStartTime: 1, _id: 0 })
-    .lean();
-
-  const minedAmount = typeof mining?.totalEarned === 'number' ? mining.totalEarned : 0;
-  const miningStartTime = mining?.miningStartTime ?? null;
+  const mining = await getMiningClaimAggregate(email);
+  const minedAmount = mining.totalClaimedAmount;
+  const miningStartTime = mining.latestMiningStartTime;
 
   return {
     totalMinedAmount: roundReferralAmount(minedAmount),
@@ -371,39 +383,21 @@ export const applyReferralReward = async (
   }
 
   const referrerEmail = normalizeEmail(invitee.referredBy);
-
-  // Step 2: Calculate Mining Delta (Done in caller, passed here or fetched here)
-  const mining = await Mining.findOne({ email: inviteeEmail })
-    .select({
-      totalEarned: 1,
-      previousTotalEarned: 1,
-      miningStartTime: 1,
-      claimDate: 1,
-      _id: 0,
-    })
+  const referralProgress = await ReferralReward.findOne({
+    referrer: referrerEmail,
+    invitee: inviteeEmail,
+    isActive: true,
+  })
+    .select({ processedEarnings: 1, _id: 0 })
     .lean();
 
-  if (!mining) {
-    return {
-      applied: false,
-      rewardAmount: 0,
-      totalUserEarnings: 0,
-      referralPercentage: 0,
-    };
-  }
-
-  const totalEarned = roundReferralAmount(mining.totalEarned ?? 0);
-  const claimCreatedAt = mining.claimDate ? new Date(mining.claimDate) : null;
+  // Step 2: Calculate Mining Delta (Done in caller, passed here or fetched here)
+  const mining = await getMiningClaimAggregate(inviteeEmail);
+  const totalEarned = roundReferralAmount(mining.totalClaimedAmount);
+  const claimCreatedAt = mining.latestClaimDate ? new Date(mining.latestClaimDate) : null;
 
   if (!claimCreatedAt || claimCreatedAt < referredAt) {
-    await Mining.updateOne(
-      { email: inviteeEmail },
-      {
-        $set: {
-          previousTotalEarned: totalEarned,
-        },
-      }
-    );
+    await syncReferralMiningBaseline(inviteeEmail);
 
     return {
       applied: false,
@@ -413,7 +407,7 @@ export const applyReferralReward = async (
     };
   }
 
-  const delta = roundReferralAmount(totalEarned - (mining.previousTotalEarned ?? 0));
+  const delta = roundReferralAmount(totalEarned - (referralProgress?.processedEarnings ?? 0));
 
   if (delta <= 0) {
     return {
@@ -451,12 +445,12 @@ export const applyReferralReward = async (
   // Step 5: Upsert referralReward Collection
   const rewardCreatedAt = new Date();
   await ReferralReward.findOneAndUpdate(
-    { referrer: referrerEmail, invitee: inviteeEmail },
+    { referrer: referrerEmail, invitee: inviteeEmail, isActive: true },
     {
       $set: {
         status: 'claimed',
         isActive: true,
-        miningStartTime: mining.miningStartTime ?? undefined,
+        miningStartTime: mining.latestMiningStartTime ?? undefined,
       },
       $inc: {
         reward: referralReward,
@@ -482,16 +476,6 @@ export const applyReferralReward = async (
     {
       $inc: {
         referralEarnings: referralReward,
-      },
-    }
-  );
-
-  // Step 7: Save Delta Reference (Update mining doc - handled by caller or here)
-  await Mining.updateOne(
-    { email: inviteeEmail },
-    {
-      $set: {
-        previousTotalEarned: mining.totalEarned,
       },
     }
   );
