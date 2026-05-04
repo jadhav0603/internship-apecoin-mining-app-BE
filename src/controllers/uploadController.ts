@@ -1,69 +1,26 @@
-import { v2 as cloudinary } from 'cloudinary';
 import type { RequestHandler } from 'express';
 import multer from 'multer';
 import User from '../models/User.js';
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  uploadImageBuffer,
+} from '../services/cloudinaryUploadService.js';
 
-// ─── Cloudinary Configuration ─────────────────────────────────────────────────
-cloudinary.config({
-  cloud_name: 'dvamyyoox',
-  api_key: '547974546551722',
-  api_secret: process.env.CLOUDINARY_API_SECRET ?? '-e8hkAv1GEIOJwlKpNe661TsWDg',
-  secure: true,
-});
-
-// ─── Multer: in-memory storage (no disk writes) ───────────────────────────────
 export const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 10 * 1024 * 1024, // 10 MB max
+    fileSize: 10 * 1024 * 1024,
   },
   fileFilter: (_req, file, cb) => {
-    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-    if (allowedMimes.includes(file.mimetype)) {
+    if (ALLOWED_IMAGE_MIME_TYPES.includes(file.mimetype)) {
       cb(null, true);
-    } else {
-      cb(new Error('Only JPEG, PNG, WebP and GIF images are allowed.'));
+      return;
     }
+
+    cb(new Error('Only JPEG, PNG, WebP and GIF images are allowed.'));
   },
 });
 
-/** Upload buffer to Cloudinary, returns secure URL */
-const uploadToCloudinary = (
-  buffer: Buffer,
-  fileName: string
-): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const publicId = `apecoin/avatars/${Date.now()}_${fileName.replace(/\s+/g, '_')}`;
-
-    cloudinary.uploader
-      .upload_stream(
-        {
-          public_id: publicId,
-          overwrite: true,
-          resource_type: 'image',
-          transformation: [
-            // Resize + crop to a square for consistent avatars
-            { width: 400, height: 400, crop: 'fill', gravity: 'face' },
-            // Compress quality
-            { quality: 'auto:good', fetch_format: 'auto' },
-          ],
-        },
-        (error, result) => {
-          if (error || !result) {
-            reject(error ?? new Error('Cloudinary upload failed'));
-            return;
-          }
-          resolve(result.secure_url);
-        }
-      )
-      .end(buffer);
-  });
-
-/**
- * PUT /api/users/update-profile-image
- * Accepts multipart/form-data with field name "image"
- * Auth required (authMiddleware must be applied at route level)
- */
 export const updateProfileImage: RequestHandler = async (req, res) => {
   try {
     const email = req.user?.email ? req.user.email.trim().toLowerCase() : null;
@@ -77,10 +34,14 @@ export const updateProfileImage: RequestHandler = async (req, res) => {
       return res.status(400).json({ message: 'No image file provided.' });
     }
 
-    // Upload to Cloudinary
-    const imageUrl = await uploadToCloudinary(file.buffer, file.originalname);
+    const imageUrl = await uploadImageBuffer(file.buffer, file.originalname, {
+      folder: 'apecoin/avatars',
+      transformation: [
+        { width: 400, height: 400, crop: 'fill', gravity: 'face' },
+        { quality: 'auto:good', fetch_format: 'auto' },
+      ],
+    });
 
-    // Update user document — set both imageUrl and photoURL for backwards compat
     const updatedUser = await User.findOneAndUpdate(
       { email },
       {
@@ -90,7 +51,7 @@ export const updateProfileImage: RequestHandler = async (req, res) => {
           updatedAt: new Date(),
         },
       },
-      { new: true, returnDocument: 'after' }
+      { new: true, returnDocument: 'after' },
     ).select('-__v');
 
     if (!updatedUser) {

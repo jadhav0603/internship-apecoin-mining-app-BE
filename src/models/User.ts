@@ -19,7 +19,9 @@ export interface IUser extends Document {
   imageUrl?: string;
   accountType?: string;
   fcmToken?: string;
+  fcmTokens: string[];
   referredBy?: string | null;
+  referredAt?: Date | null;
   referralEarnings?: number;
   referralCount?: number;
   status: string;
@@ -28,6 +30,14 @@ export interface IUser extends Document {
   deletedDate?: Date | null;
   wallet?: string;
   acceptedTerms: boolean;
+  termsAccepted: boolean;
+  termsAcceptedAt?: Date | null;
+  termsVersion?: string | null;
+  notificationState?: {
+    lastDailyRewardReminderAt?: Date | null;
+    lastMiningReminderAt?: Date | null;
+    lastInactiveReminderAt?: Date | null;
+  };
 
   // Financial
   usdBalance: number;
@@ -54,6 +64,15 @@ const DeviceSchema = new Schema<IDevice>(
   { _id: false }
 );
 
+const NotificationStateSchema = new Schema(
+  {
+    lastDailyRewardReminderAt: { type: Date, default: null },
+    lastMiningReminderAt: { type: Date, default: null },
+    lastInactiveReminderAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
 const UserSchema: Schema = new Schema(
   {
     uid: { type: String, required: true, unique: true, trim: true },
@@ -64,7 +83,9 @@ const UserSchema: Schema = new Schema(
     imageUrl: { type: String },
     accountType: { type: String, default: 'standard' },
     fcmToken: { type: String },
+    fcmTokens: { type: [String], default: [] },
     referredBy: { type: String, default: null, trim: true, lowercase: true },
+    referredAt: { type: Date, default: null },
     referralEarnings: { type: Number, default: 0 },
     referralCount: { type: Number, default: 0 },
     status: { type: String, default: 'active' },
@@ -73,6 +94,17 @@ const UserSchema: Schema = new Schema(
     deletedDate: { type: Date, default: null },
     wallet: { type: String, default: '' },
     acceptedTerms: { type: Boolean, default: false },
+    termsAccepted: { type: Boolean, default: false },
+    termsAcceptedAt: { type: Date, default: null },
+    termsVersion: { type: String, default: null },
+    notificationState: {
+      type: NotificationStateSchema,
+      default: () => ({
+        lastDailyRewardReminderAt: null,
+        lastMiningReminderAt: null,
+        lastInactiveReminderAt: null,
+      }),
+    },
 
     // Financial
     plan: { type: String, default: 'Free' },

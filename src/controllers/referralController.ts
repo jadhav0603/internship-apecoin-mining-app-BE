@@ -6,6 +6,10 @@ import ReferralReward, {
   type ReferralRewardTrigger,
 } from '../models/ReferralReward.js';
 import User from '../models/User.js';
+import {
+  notifyReferralJoined,
+  notifyReferralRewardCredited,
+} from '../services/appNotificationService.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
 
@@ -131,6 +135,25 @@ const getReferralPercentage = async () => {
     '[referral] Referral percentage setting is missing or invalid. Defaulting to 0%.'
   );
   return 0;
+};
+
+const syncReferralMiningBaseline = async (email: string) => {
+  const mining = await Mining.findOne({ email })
+    .select({ totalEarned: 1, _id: 0 })
+    .lean();
+
+  const baselineTotalEarned = roundReferralAmount(mining?.totalEarned ?? 0);
+
+  await Mining.updateOne(
+    { email },
+    {
+      $set: {
+        previousTotalEarned: baselineTotalEarned,
+      },
+    }
+  );
+
+  return baselineTotalEarned;
 };
 
 const getTotalInviteeEarnings = async (email: string) => {
@@ -294,9 +317,6 @@ const buildReferralStats = async (email: string): Promise<ReferralStatsResponse>
   };
 };
 
-const resolveApplyTrigger = (source: unknown): ReferralRewardTrigger =>
-  source === 'signup' ? 'signup_apply' : 'profile_apply';
-
 export const applyReferralReward = async (
   email: string,
   trigger: ReferralRewardTrigger = 'profile_apply',
@@ -306,7 +326,7 @@ export const applyReferralReward = async (
   
   // Step 1: Check Referral
   const invitee = await User.findOne({ email: inviteeEmail })
-    .select({ referredBy: 1, email: 1, _id: 0 })
+    .select({ referredBy: 1, referredAt: 1, email: 1, _id: 0 })
     .lean();
 
   if (!invitee?.referredBy) {
@@ -318,11 +338,49 @@ export const applyReferralReward = async (
     };
   }
 
+  if (trigger === 'profile_apply' || trigger === 'signup_apply') {
+    const { totalMinedAmount } = await getTotalInviteeEarnings(inviteeEmail);
+
+    return {
+      applied: false,
+      rewardAmount: 0,
+      totalUserEarnings: totalMinedAmount,
+      referralPercentage: 0,
+    };
+  }
+
+  const referredAt = invitee.referredAt ? new Date(invitee.referredAt) : null;
+
+  if (!referredAt) {
+    await User.updateOne(
+      { email: inviteeEmail },
+      {
+        $set: {
+          referredAt: new Date(),
+        },
+      }
+    );
+    const baselineTotalEarned = await syncReferralMiningBaseline(inviteeEmail);
+
+    return {
+      applied: false,
+      rewardAmount: 0,
+      totalUserEarnings: baselineTotalEarned,
+      referralPercentage: 0,
+    };
+  }
+
   const referrerEmail = normalizeEmail(invitee.referredBy);
 
   // Step 2: Calculate Mining Delta (Done in caller, passed here or fetched here)
   const mining = await Mining.findOne({ email: inviteeEmail })
-    .select({ totalEarned: 1, previousTotalEarned: 1, miningStartTime: 1, _id: 0 })
+    .select({
+      totalEarned: 1,
+      previousTotalEarned: 1,
+      miningStartTime: 1,
+      claimDate: 1,
+      _id: 0,
+    })
     .lean();
 
   if (!mining) {
@@ -334,13 +392,34 @@ export const applyReferralReward = async (
     };
   }
 
-  const delta = roundReferralAmount((mining.totalEarned ?? 0) - (mining.previousTotalEarned ?? 0));
+  const totalEarned = roundReferralAmount(mining.totalEarned ?? 0);
+  const claimCreatedAt = mining.claimDate ? new Date(mining.claimDate) : null;
+
+  if (!claimCreatedAt || claimCreatedAt < referredAt) {
+    await Mining.updateOne(
+      { email: inviteeEmail },
+      {
+        $set: {
+          previousTotalEarned: totalEarned,
+        },
+      }
+    );
+
+    return {
+      applied: false,
+      rewardAmount: 0,
+      totalUserEarnings: totalEarned,
+      referralPercentage: 0,
+    };
+  }
+
+  const delta = roundReferralAmount(totalEarned - (mining.previousTotalEarned ?? 0));
 
   if (delta <= 0) {
     return {
       applied: false,
       rewardAmount: 0,
-      totalUserEarnings: mining.totalEarned,
+      totalUserEarnings: totalEarned,
       referralPercentage: 0,
     };
   }
@@ -352,7 +431,7 @@ export const applyReferralReward = async (
     return {
       applied: false,
       rewardAmount: 0,
-      totalUserEarnings: mining.totalEarned,
+      totalUserEarnings: totalEarned,
       referralPercentage,
     };
   }
@@ -364,7 +443,7 @@ export const applyReferralReward = async (
     return {
       applied: false,
       rewardAmount: 0,
-      totalUserEarnings: mining.totalEarned,
+      totalUserEarnings: totalEarned,
       referralPercentage,
     };
   }
@@ -389,6 +468,7 @@ export const applyReferralReward = async (
           sourceAmount: delta,
           percentage: referralPercentage,
           trigger,
+          sourceCreatedAt: claimCreatedAt,
           createdAt: rewardCreatedAt,
         },
       },
@@ -417,11 +497,12 @@ export const applyReferralReward = async (
   );
 
   await syncReferrerReferralSummary(referrerEmail);
+  notifyReferralRewardCredited(referrerEmail, inviteeEmail, referralReward);
 
   return {
     applied: true,
     rewardAmount: referralReward,
-    totalUserEarnings: mining.totalEarned,
+    totalUserEarnings: totalEarned,
     referralPercentage,
   };
 };
@@ -448,12 +529,15 @@ export const applyReferral = async (req: Request, res: Response) => {
     }
 
     const existingInvitee = await User.findOne({ email })
-      .select({ email: 1, referredBy: 1, _id: 0 })
+      .select({ email: 1, referredBy: 1, referredAt: 1, _id: 0 })
       .lean();
-    let invitee: { email: string; referredBy?: string | null } | null = existingInvitee
+    let invitee:
+      | { email: string; referredBy?: string | null; referredAt?: Date | null }
+      | null = existingInvitee
       ? {
           email: existingInvitee.email,
           referredBy: existingInvitee.referredBy ?? null,
+          referredAt: existingInvitee.referredAt ?? null,
         }
       : null;
 
@@ -472,6 +556,7 @@ export const applyReferral = async (req: Request, res: Response) => {
       invitee = {
         email: syncedUser.email,
         referredBy: syncedUser.referredBy ?? null,
+        referredAt: syncedUser.referredAt ?? null,
       };
     }
 
@@ -497,30 +582,51 @@ export const applyReferral = async (req: Request, res: Response) => {
     }
 
     if (!invitee.referredBy) {
+      const referredAt = new Date();
+
       await User.updateOne(
         { email },
         {
           $set: {
             referredBy: referralEmail,
+            referredAt,
           },
         }
       );
+
+      await syncReferralMiningBaseline(email);
+      invitee.referredBy = referralEmail;
+      invitee.referredAt = referredAt;
+      notifyReferralJoined(referralEmail, email);
+    } else if (!invitee.referredAt) {
+      const referredAt = new Date();
+
+      await User.updateOne(
+        { email },
+        {
+          $set: {
+            referredAt,
+          },
+        }
+      );
+
+      await syncReferralMiningBaseline(email);
+      invitee.referredAt = referredAt;
     }
 
-    const referralResult = await applyReferralReward(
-      email,
-      resolveApplyTrigger(req.body?.source)
-    );
-
-    const walletSummary = await getWalletBalanceSummary(email);
+    const [walletSummary, referralPercentage, totalInviteeEarnings] = await Promise.all([
+      getWalletBalanceSummary(email),
+      getReferralPercentage(),
+      getTotalInviteeEarnings(email),
+    ]);
 
     return res.status(200).json({
       success: true,
       referredBy: referralEmail,
-      referralRewardApplied: referralResult.applied,
-      reward: referralResult.rewardAmount,
-      totalUserEarnings: referralResult.totalUserEarnings,
-      referralPercentage: referralResult.referralPercentage,
+      referralRewardApplied: false,
+      reward: 0,
+      totalUserEarnings: totalInviteeEarnings.totalMinedAmount,
+      referralPercentage,
       ...walletSummary,
     });
   } catch (error) {

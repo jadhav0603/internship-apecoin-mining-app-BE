@@ -12,6 +12,7 @@ export interface IReferralRewardHistoryEntry {
   sourceAmount: number;
   percentage: number;
   trigger: ReferralRewardTrigger;
+  sourceCreatedAt?: Date;
   createdAt: Date;
 }
 
@@ -45,6 +46,7 @@ const ReferralRewardHistorySchema = new Schema(
       ],
       required: true,
     },
+    sourceCreatedAt: { type: Date, default: Date.now },
     createdAt: { type: Date, default: Date.now },
   },
   { _id: false }

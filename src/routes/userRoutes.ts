@@ -6,11 +6,16 @@ import Mining from '../models/Mining.js';
 import { syncFirebaseUser } from '../services/userSyncService.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
 import { upload, updateProfileImage } from '../controllers/uploadController.js';
+import { buildTermsState, CURRENT_TERMS_VERSION } from '../utils/terms.js';
+import {
+  registerUserPushToken,
+  unregisterUserPushToken,
+} from '../services/pushTokenService.js';
 
 const router = express.Router();
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const userProjection =
-  'uid email displayName name photoURL imageUrl plan lastLogin createdAt referredBy referralEarnings referralCount wallet accountType status usdBalance acceptedTerms';
+  'uid email displayName name photoURL imageUrl plan lastLogin createdAt referredBy referralEarnings referralCount wallet accountType status usdBalance acceptedTerms termsAccepted termsAcceptedAt termsVersion';
 
 const handleDeleteAccount = async (req: express.Request, res: express.Response) => {
   try {
@@ -142,7 +147,7 @@ const handleReactivateAccount = async (req: express.Request, res: express.Respon
           referralEarnings: user.referralEarnings ?? 0,
           referralCount: user.referralCount ?? 0,
           status: user.status,
-          acceptedTerms: user.acceptedTerms ?? false,
+          ...buildTermsState(user),
         },
       });
     }
@@ -165,7 +170,7 @@ const handleReactivateAccount = async (req: express.Request, res: express.Respon
         referralEarnings: user.referralEarnings ?? 0,
         referralCount: user.referralCount ?? 0,
         status: user.status,
-        acceptedTerms: user.acceptedTerms ?? false,
+        ...buildTermsState(user),
       },
     });
   } catch (error) {
@@ -195,6 +200,7 @@ router.get('/me', authMiddleware, userStatusMiddleware, async (req, res) => {
       const walletSummary = await getWalletBalanceSummary(user.email);
       return res.json({
         ...user,
+        ...buildTermsState(user),
         ...walletSummary,
       });
     }
@@ -225,7 +231,7 @@ router.get('/me', authMiddleware, userStatusMiddleware, async (req, res) => {
       accountType: syncedUser.accountType,
       status: syncedUser.status,
       usdBalance: syncedUser.usdBalance ?? 0,
-      acceptedTerms: syncedUser.acceptedTerms ?? false,
+      ...buildTermsState(syncedUser),
       ...walletSummary,
     });
   } catch (error) {
@@ -267,14 +273,17 @@ router.put('/update-profile', authMiddleware, async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    res.json(user);
+    res.json({
+      ...user.toObject(),
+      ...buildTermsState(user),
+    });
   } catch (error) {
     console.error('[userRoutes] update-profile error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
 
-router.put('/terms/accept', authMiddleware, async (req, res) => {
+const acceptTermsHandler = async (req: express.Request, res: express.Response) => {
   try {
     const uid = req.user?.uid;
 
@@ -282,9 +291,17 @@ router.put('/terms/accept', authMiddleware, async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
+    const acceptedAt = new Date();
     const user = await User.findOneAndUpdate(
       { uid },
-      { $set: { acceptedTerms: true } },
+      {
+        $set: {
+          acceptedTerms: true,
+          termsAccepted: true,
+          termsAcceptedAt: acceptedAt,
+          termsVersion: CURRENT_TERMS_VERSION,
+        },
+      },
       { new: true, runValidators: true }
     ).select(userProjection);
 
@@ -292,10 +309,88 @@ router.put('/terms/accept', authMiddleware, async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    res.json(user);
+    res.json({
+      ...user.toObject(),
+      ...buildTermsState(user),
+      success: true,
+    });
   } catch (error) {
     console.error('[userRoutes] accept terms error:', error);
     res.status(500).json({ message: 'Server error' });
+  }
+};
+
+router.patch('/accept-terms', authMiddleware, acceptTermsHandler);
+router.put('/terms/accept', authMiddleware, acceptTermsHandler);
+router.put('/push-token', authMiddleware, async (req, res) => {
+  try {
+    const uid = req.user?.uid;
+    const email = req.user?.email;
+    const token =
+      typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+
+    if (!uid || !email) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+
+    if (!token) {
+      return res.status(400).json({
+        success: false,
+        message: 'FCM token is required.',
+      });
+    }
+
+    const user = await registerUserPushToken({ uid, email, token });
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'FCM token registered successfully.',
+    });
+  } catch (error) {
+    console.error('[userRoutes] register push token error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Server error while registering the FCM token.',
+    });
+  }
+});
+
+router.delete('/push-token', authMiddleware, async (req, res) => {
+  try {
+    const uid = req.user?.uid;
+    const email = req.user?.email;
+    const token =
+      typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+
+    if (!uid || !email) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+
+    if (!token) {
+      return res.status(400).json({
+        success: false,
+        message: 'FCM token is required.',
+      });
+    }
+
+    await unregisterUserPushToken({ uid, email, token });
+
+    return res.status(200).json({
+      success: true,
+      message: 'FCM token removed successfully.',
+    });
+  } catch (error) {
+    console.error('[userRoutes] unregister push token error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Server error while removing the FCM token.',
+    });
   }
 });
 

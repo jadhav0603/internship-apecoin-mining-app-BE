@@ -16,6 +16,8 @@ export type TransactionHistoryFilterInput = {
   email: string;
   type?: string;
   status?: string;
+  month?: string;
+  limit?: number;
 };
 
 export type TransactionHistoryItem = {
@@ -27,6 +29,28 @@ export type TransactionHistoryItem = {
   status: TransactionStatus;
   date: Date;
   isCredit: boolean;
+};
+
+export type TransactionHistorySummaryPoint = {
+  day: string;
+  totalMining: number;
+  totalReward: number;
+  totalReferral: number;
+  totalWithdrawal: number;
+};
+
+export type TransactionHistorySummary = {
+  month: string;
+  points: TransactionHistorySummaryPoint[];
+  availableMonths: string[];
+  totals: {
+    totalMining: number;
+    totalReward: number;
+    totalReferral: number;
+    totalWithdrawal: number;
+  };
+  totalTransactions: number;
+  hasData: boolean;
 };
 
 type UpsertTransactionInput = {
@@ -45,6 +69,8 @@ type UpsertTransactionInput = {
 };
 
 const TRANSACTION_DECIMAL_PLACES = 6;
+const DEFAULT_HISTORY_LIMIT = 200;
+const MAX_HISTORY_LIMIT = 300;
 
 const VALID_TYPES = new Set<TransactionType>(['mining', 'reward', 'referral']);
 const VALID_STATUSES = new Set<TransactionStatus>([
@@ -155,6 +181,51 @@ const normalizeStatusFilter = (value: unknown): TransactionStatus | undefined =>
 
   const normalizedValue = value.trim().toLowerCase() as TransactionStatus;
   return VALID_STATUSES.has(normalizedValue) ? normalizedValue : undefined;
+};
+
+const normalizeLimit = (value: unknown) => {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_HISTORY_LIMIT;
+  }
+
+  return Math.min(Math.floor(parsed), MAX_HISTORY_LIMIT);
+};
+
+const toMonthKey = (date: Date) =>
+  `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+
+const parseMonthRange = (value?: string | null) => {
+  if (!value) {
+    return null;
+  }
+
+  const match = /^(\d{4})-(\d{2})$/.exec(value.trim());
+  if (!match) {
+    return null;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+    return null;
+  }
+
+  const start = new Date(Date.UTC(year, month - 1, 1));
+  const end = new Date(Date.UTC(year, month, 1));
+
+  return {
+    key: `${year}-${String(month).padStart(2, '0')}`,
+    start,
+    end,
+    daysInMonth: new Date(Date.UTC(year, month, 0)).getUTCDate(),
+  };
+};
+
+const getCurrentMonthRange = () => {
+  const now = new Date();
+  return parseMonthRange(toMonthKey(now))!;
 };
 
 const resolveUserIdentity = async (email: string, userId?: string) => {
@@ -747,6 +818,8 @@ export const getTransactionHistory = async (
   const email = normalizeEmail(input.email);
   const typeFilter = normalizeTypeFilter(input.type);
   const statusFilter = normalizeStatusFilter(input.status);
+  const monthRange = parseMonthRange(input.month) ?? null;
+  const historyLimit = normalizeLimit(input.limit);
 
   await syncLegacyTransactionsForUser({ userId, email });
 
@@ -754,6 +827,10 @@ export const getTransactionHistory = async (
     userId: string;
     type?: TransactionType;
     status?: TransactionStatus;
+    date?: {
+      $gte: Date;
+      $lt: Date;
+    };
   } = { userId };
 
   if (typeFilter) {
@@ -764,8 +841,16 @@ export const getTransactionHistory = async (
     query.status = statusFilter;
   }
 
+  if (monthRange) {
+    query.date = {
+      $gte: monthRange.start,
+      $lt: monthRange.end,
+    };
+  }
+
   const persistedTransactions = await Transaction.find(query)
     .sort({ date: -1 })
+    .limit(historyLimit)
     .lean();
 
   const items = persistedTransactions.map(transaction =>
@@ -801,11 +886,193 @@ export const getTransactionHistory = async (
         > | null
       );
 
-      if (pendingMiningTransaction) {
+      if (
+        pendingMiningTransaction &&
+        (!monthRange ||
+          (pendingMiningTransaction.date >= monthRange.start &&
+            pendingMiningTransaction.date < monthRange.end))
+      ) {
         items.unshift(pendingMiningTransaction);
       }
     }
   }
 
-  return items.sort((left, right) => right.date.getTime() - left.date.getTime());
+  return items
+    .sort((left, right) => right.date.getTime() - left.date.getTime())
+    .slice(0, historyLimit);
+};
+
+export const getTransactionHistorySummary = async (
+  input: Pick<TransactionHistoryFilterInput, 'userId' | 'email' | 'month'>
+): Promise<TransactionHistorySummary> => {
+  const userId = normalizeUserId(input.userId);
+  const email = normalizeEmail(input.email);
+  const monthRange = parseMonthRange(input.month) ?? getCurrentMonthRange();
+
+  await syncLegacyTransactionsForUser({ userId, email });
+
+  const [aggregatedPoints, availableMonthsResult, mining] = await Promise.all([
+    Transaction.aggregate<{
+      _id: number;
+      totalMining: number;
+      totalReward: number;
+      totalReferral: number;
+      totalWithdrawal: number;
+      totalTransactions: number;
+    }>([
+      {
+        $match: {
+          userId,
+          date: {
+            $gte: monthRange.start,
+            $lt: monthRange.end,
+          },
+        },
+      },
+      {
+        $group: {
+          _id: { $dayOfMonth: '$date' },
+          totalMining: {
+            $sum: {
+              $cond: [{ $eq: ['$type', 'mining'] }, '$amount', 0],
+            },
+          },
+          totalReward: {
+            $sum: {
+              $cond: [{ $eq: ['$type', 'reward'] }, '$amount', 0],
+            },
+          },
+          totalReferral: {
+            $sum: {
+              $cond: [{ $eq: ['$type', 'referral'] }, '$amount', 0],
+            },
+          },
+          totalWithdrawal: {
+            $sum: {
+              $cond: [{ $eq: ['$status', 'withdrawn'] }, '$amount', 0],
+            },
+          },
+          totalTransactions: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]),
+    Transaction.aggregate<{ _id: string }>([
+      { $match: { userId } },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: '%Y-%m',
+              date: '$date',
+              timezone: 'UTC',
+            },
+          },
+        },
+      },
+      { $sort: { _id: -1 } },
+      { $limit: 12 },
+    ]),
+    Mining.findOne({ email })
+      .select({
+        currentMiningPoints: 1,
+        status: 1,
+        lastUpdated: 1,
+        createdDate: 1,
+        miningStartTime: 1,
+      })
+      .lean(),
+  ]);
+
+  const pointsByDay = new Map<number, TransactionHistorySummaryPoint>();
+  let totalTransactions = 0;
+
+  for (let day = 1; day <= monthRange.daysInMonth; day += 1) {
+    pointsByDay.set(day, {
+      day: String(day).padStart(2, '0'),
+      totalMining: 0,
+      totalReward: 0,
+      totalReferral: 0,
+      totalWithdrawal: 0,
+    });
+  }
+
+  aggregatedPoints.forEach(point => {
+    const nextPoint = pointsByDay.get(point._id);
+    if (!nextPoint) {
+      return;
+    }
+
+    nextPoint.totalMining = roundAmount(point.totalMining ?? 0);
+    nextPoint.totalReward = roundAmount(point.totalReward ?? 0);
+    nextPoint.totalReferral = roundAmount(point.totalReferral ?? 0);
+    nextPoint.totalWithdrawal = roundAmount(point.totalWithdrawal ?? 0);
+    totalTransactions += point.totalTransactions ?? 0;
+  });
+
+  const pendingMiningTransaction = buildPendingMiningTransaction(
+    userId,
+    mining as Pick<
+      IMining,
+      '_id' | 'currentMiningPoints' | 'status' | 'lastUpdated' | 'createdDate' | 'miningStartTime'
+    > | null
+  );
+
+  if (
+    pendingMiningTransaction &&
+    pendingMiningTransaction.date >= monthRange.start &&
+    pendingMiningTransaction.date < monthRange.end
+  ) {
+    const pendingDay = pendingMiningTransaction.date.getUTCDate();
+    const dayPoint = pointsByDay.get(pendingDay);
+
+    if (dayPoint) {
+      dayPoint.totalMining = roundAmount(
+        dayPoint.totalMining + pendingMiningTransaction.amount
+      );
+      totalTransactions += 1;
+    }
+  }
+
+  const points = Array.from(pointsByDay.values());
+  const totals = points.reduce(
+    (sum, point) => ({
+      totalMining: roundAmount(sum.totalMining + point.totalMining),
+      totalReward: roundAmount(sum.totalReward + point.totalReward),
+      totalReferral: roundAmount(sum.totalReferral + point.totalReferral),
+      totalWithdrawal: roundAmount(sum.totalWithdrawal + point.totalWithdrawal),
+    }),
+    {
+      totalMining: 0,
+      totalReward: 0,
+      totalReferral: 0,
+      totalWithdrawal: 0,
+    }
+  );
+
+  const availableMonthsSet = new Set<string>([
+    monthRange.key,
+    toMonthKey(new Date()),
+    ...availableMonthsResult.map(item => item._id),
+  ]);
+
+  const availableMonths = Array.from(availableMonthsSet).sort((left, right) =>
+    right.localeCompare(left)
+  );
+
+  const hasData =
+    totalTransactions > 0 ||
+    totals.totalMining > 0 ||
+    totals.totalReward > 0 ||
+    totals.totalReferral > 0 ||
+    totals.totalWithdrawal > 0;
+
+  return {
+    month: monthRange.key,
+    points,
+    availableMonths,
+    totals,
+    totalTransactions,
+    hasData,
+  };
 };

@@ -18,8 +18,10 @@ import transactionRoutes from './routes/transactionRoutes.js';
 import withdrawRoutes from './routes/withdrawRoutes.js';
 import walletRoutes from './routes/walletRoutes.js';
 import globalSettingsRoutes from './routes/globalSettingsRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
 import { ensureGlobalSettings } from './services/ensureGlobalSettings.js';
 import { buildLeaderboardSnapshot } from './controllers/leaderboardController.js';
+import { startNotificationSchedulers } from './services/notificationSchedulerService.js';
 
 dotenv.config();
 
@@ -74,6 +76,7 @@ app.use('/api/wallet', walletRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/tickets', ticketRoutes);
 app.use('/api/global-settings', globalSettingsRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.get('/health', (_req, res) => {
   res.status(200).send('API is healthy');
@@ -120,6 +123,7 @@ const startServer = async () => {
   try {
     await connectDB();
     await ensureGlobalSettings();
+    startNotificationSchedulers();
 
     // Start watching AFTER DB is connected
     watchMiningCollection();
