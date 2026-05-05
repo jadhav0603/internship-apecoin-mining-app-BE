@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import DailyReward from '../models/DailyReward.js';
 import GlobalSetting from '../models/GlobalSetting.js';
 import User from '../models/User.js';
+import Mining from '../models/Mining.js';
 import { notifyDailyRewardClaimSuccess } from '../services/appNotificationService.js';
 import { getWalletBalanceSummary } from '../services/walletService.js';
 
@@ -155,6 +156,12 @@ export const getDailyRewards = async (req: Request, res: Response) => {
       locked: index + 1 !== currentDay,
     }));
 
+    const lastMining = await Mining.findOne({ email }).sort({ createdDate: -1 }).lean();
+    let isMiningRequired = true;
+    if (lastMining && lastMining.miningStartTime) {
+      isMiningRequired = !isSameUtcDay(now, new Date(lastMining.miningStartTime));
+    }
+
     res.status(200).json({
       currentDay,
       lastClaimedAt: lastClaim?.claimedAt || null,
@@ -162,6 +169,7 @@ export const getDailyRewards = async (req: Request, res: Response) => {
       nextAvailableIn,
       rewards,
       currency: 'APE',
+      isMiningRequired,
     });
   } catch (error) {
     console.error('Error fetching rewards history:', error);
@@ -251,6 +259,19 @@ export const claimDailyReward = async (req: Request, res: Response) => {
     const lastClaim = await getLatestClaim(email);
     const now = new Date();
     let day = 1;
+
+    const lastMining = await Mining.findOne({ email }).sort({ createdDate: -1 }).lean();
+    let hasStartedMiningToday = false;
+    if (lastMining && lastMining.miningStartTime) {
+      hasStartedMiningToday = isSameUtcDay(now, new Date(lastMining.miningStartTime));
+    }
+
+    if (!hasStartedMiningToday) {
+      return res.status(400).json({ 
+        message: "Start mining first to claim today's daily reward.",
+        isMiningRequired: true 
+      });
+    }
 
     if (lastClaim) {
       const lastClaimDate = new Date(lastClaim.claimedAt);

@@ -214,6 +214,17 @@ const defaultTermsConditionsValue = {
   buttonText: 'Agree & Continue',
 };
 
+const defaultAdUnitsValue = {
+  bannerHome: 'ca-app-pub-3405960271734310/5451874514',
+  bannerProfile: 'ca-app-pub-3405960271734310/3982360652',
+  rewardedClaim: 'ca-app-pub-3405960271734310/2605699808',
+  rewardedMining: 'ca-app-pub-3405960271734310/2605699808',
+  interstitialProfile: 'ca-app-pub-3405960271734310/8321060914',
+  bannerWallet: 'ca-app-pub-3405960271734310/4552857244',
+  rewardedDaily: 'ca-app-pub-3405960271734310/2818197650',
+  rewardedBoost: 'ca-app-pub-3405960271734310/2818197650',
+};
+
 dotenv.config();
 
 const run = async () => {
@@ -270,6 +281,13 @@ const run = async () => {
       isActive: true,
       version: 1,
     };
+    const adUnitsSettingsConfig = {
+      title: 'AdUnitsSettings',
+      type: 'adunits',
+      value: defaultAdUnitsValue,
+      isActive: true,
+      version: 1,
+    };
 
     const dailySetting = await GlobalSetting.findOneAndUpdate(
       { title: dailyRewardsConfig.title },
@@ -314,9 +332,14 @@ const run = async () => {
       { $set: termsConditionsSettingsConfig },
       { upsert: true, new: true }
     );
+    const adUnitsSetting = await GlobalSetting.findOneAndUpdate(
+      { type: 'adunits' },
+      { $set: adUnitsSettingsConfig },
+      { upsert: true, new: true }
+    );
 
     console.log(
-      `Global settings seeded: ${dailySetting.title}, ${referralSetting.title}, ${coreSetting.title}, ${aboutUsSetting.title}, ${faqSetting.title}, ${otherAppsSetting.title}, ${termsConditionsSetting.title}`
+      `Global settings seeded: ${dailySetting.title}, ${referralSetting.title}, ${coreSetting.title}, ${aboutUsSetting.title}, ${faqSetting.title}, ${otherAppsSetting.title}, ${termsConditionsSetting.title}, ${adUnitsSetting.title}`
     );
   } catch (error) {
     console.error('Failed to seed global settings:', error);

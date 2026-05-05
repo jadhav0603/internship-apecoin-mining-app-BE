@@ -455,3 +455,24 @@ export const getTermsConditionsSettings = async (_req: Request, res: Response) =
     });
   }
 };
+
+export const getAdUnitsSettings = async (_req: Request, res: Response) => {
+  try {
+    const adUnitsSetting = await GlobalSetting.findOne({
+      type: 'adunits',
+      isActive: true,
+    }).lean();
+
+    res.status(200).json({
+      success: true,
+      adUnits: adUnitsSetting?.value || null,
+    });
+  } catch (error) {
+    console.error('[GlobalSettings] Failed to fetch ad units settings:', error);
+    res.status(500).json({
+      success: false,
+      adUnits: null,
+      message: 'Failed to fetch ad units settings.',
+    });
+  }
+};
