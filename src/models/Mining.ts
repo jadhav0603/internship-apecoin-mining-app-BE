@@ -10,19 +10,12 @@ export interface IMultiplierHistory {
   adWatched: boolean;
 }
 
-export interface IClaimHistory {
-  amount: number;
-  claimedAt: Date;
-  status?: 'mining' | 'claimed' | 'withdrawn';
-  withdrawalId?: string | null;
-}
-
 export interface IMining extends Document {
   email: string;
   multiplier: number;
   status: 'mining' | 'claimed' | 'withdrawn';
-  miningStartTime: Date;
-  currentMultiplierStartTime: Date;
+  miningStartTime?: Date | null;
+  currentMultiplierStartTime?: Date | null;
   totalEarned: number;
   previousTotalEarned: number;
   currentMiningPoints: number;
@@ -40,9 +33,8 @@ export interface IMining extends Document {
   isPaidPlan: boolean;
   dollarPlanPerSec: number;
   multiplierHistory: IMultiplierHistory[];
-  claimHistory: IClaimHistory[];
   lastUpdated: Date;
-  claimDate: Date;
+  claimDate?: Date | null;
   completionNotificationSentAt: Date | null;
   createdDate: Date;
 }
@@ -57,23 +49,9 @@ const MultiplierHistorySchema = new Schema({
   adWatched: { type: Boolean, default: false },
 });
 
-const ClaimHistorySchema = new Schema(
-  {
-    amount: { type: Number, required: true },
-    claimedAt: { type: Date, required: true },
-    status: {
-      type: String,
-      enum: ['mining', 'claimed', 'withdrawn'],
-      default: 'claimed',
-    },
-    withdrawalId: { type: String, default: null },
-  },
-  { _id: false }
-);
-
 const MiningSchema: Schema = new Schema(
   {
-    email: { type: String, required: true, unique: true, trim: true, lowercase: true },
+    email: { type: String, required: true, trim: true, lowercase: true },
     multiplier: { type: Number, default: 1 },
     status: { type: String, enum: ['mining', 'claimed', 'withdrawn'], default: 'mining' },
     miningStartTime: { type: Date },
@@ -95,15 +73,17 @@ const MiningSchema: Schema = new Schema(
     isPaidPlan: { type: Boolean, default: false },
     dollarPlanPerSec: { type: Number, default: 0 },
     multiplierHistory: { type: [MultiplierHistorySchema], default: [] },
-    claimHistory: { type: [ClaimHistorySchema], default: [] },
     lastUpdated: { type: Date, default: Date.now },
-    claimDate: { type: Date },
+    claimDate: { type: Date, default: null },
     completionNotificationSentAt: { type: Date, default: null },
     createdDate: { type: Date, default: Date.now },
   },
   { timestamps: false }
 );
 
+MiningSchema.index({ email: 1, isActive: 1 });
+MiningSchema.index({ email: 1, status: 1, isActive: 1, createdDate: -1 });
+MiningSchema.index({ email: 1, claimDate: -1 });
 MiningSchema.index({
   status: 1,
   isActive: 1,

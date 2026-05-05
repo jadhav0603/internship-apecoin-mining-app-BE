@@ -1,6 +1,7 @@
 import DailyReward from '../models/DailyReward.js';
 import Mining from '../models/Mining.js';
 import User from '../models/User.js';
+import { getLatestMiningActivityByEmail } from './miningSessionService.js';
 import {
   notifyDailyRewardAvailable,
   notifyMiningCompleted,
@@ -69,6 +70,9 @@ const processCompletedMiningNotifications = async () => {
     await Mining.updateOne(
       {
         _id: session._id,
+        email: session.email,
+        isActive: true,
+        status: 'mining',
         completionNotificationSentAt: null,
       },
       {
@@ -99,6 +103,11 @@ const processDailyRewardAvailabilityNotifications = async () => {
     _id: string;
     claimedAt: Date;
   }>([
+    {
+      $match: {
+        isActive: true,
+      },
+    },
     { $sort: { claimedAt: -1 } },
     {
       $group: {
@@ -156,7 +165,7 @@ const processDailyRewardAvailabilityNotifications = async () => {
 };
 
 const processMiningReminderNotifications = async () => {
-  const [users, miningSessions] = await Promise.all([
+  const [users, miningSnapshots] = await Promise.all([
     User.find({
       status: 'active',
       fcmTokens: { $exists: true, $ne: [] },
@@ -167,27 +176,16 @@ const processMiningReminderNotifications = async () => {
         notificationState: 1,
       })
       .lean(),
-    Mining.find({})
-      .select({
-        email: 1,
-        status: 1,
-        isActive: 1,
-        miningStartTime: 1,
-        lastUpdated: 1,
-        claimDate: 1,
-        withdrawalDate: 1,
-        withdrawnAt: 1,
-      })
-      .lean(),
+    getLatestMiningActivityByEmail(),
   ]);
 
-  const miningByEmail = new Map(miningSessions.map(session => [session.email, session]));
+  const miningByEmail = new Map(miningSnapshots.map(session => [session.email, session]));
   const now = new Date();
 
   for (const user of users) {
     const mining = miningByEmail.get(user.email);
 
-    if (mining?.status === 'mining' && mining.isActive) {
+    if (mining?.hasActiveMining) {
       continue;
     }
 
@@ -202,13 +200,7 @@ const processMiningReminderNotifications = async () => {
       continue;
     }
 
-    const lastMiningActivityAt =
-      mining?.withdrawnAt ??
-      mining?.withdrawalDate ??
-      mining?.claimDate ??
-      mining?.lastUpdated ??
-      mining?.miningStartTime ??
-      user.lastLogin;
+    const lastMiningActivityAt = mining?.lastActivityAt ?? user.lastLogin;
 
     if (!lastMiningActivityAt) {
       continue;

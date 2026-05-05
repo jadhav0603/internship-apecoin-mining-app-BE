@@ -98,7 +98,7 @@ const getFreeRewardUsdValues = async (): Promise<number[]> => {
 };
 
 const getLatestClaim = async (email: string) =>
-  DailyReward.findOne({ email })
+  DailyReward.findOne({ email, isActive: true })
     .sort({ claimedAt: -1 })
     .select({ day: 1, claimedAt: 1, _id: 0 })
     .lean();
@@ -195,7 +195,7 @@ export const getRewardsHistory = async (req: Request, res: Response) => {
     }
 
     // Fetch all claimed rewards for this user
-    const allClaims = await DailyReward.find({ email, status: 'claimed' })
+    const allClaims = await DailyReward.find({ email, status: 'claimed', isActive: true })
       .select({ amount: 1, claimedAt: 1, _id: 0 })
       .lean();
 
