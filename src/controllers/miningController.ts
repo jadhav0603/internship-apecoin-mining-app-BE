@@ -921,7 +921,7 @@ export const getMiningWalletSummary = async (req: Request, res: Response) => {
       getMiningAmountSummary(email),
       getMiningClaimHistoryByDate(email, sevenDaysAgo),
     ]);
-    const claimedPoints = amountSummary.lifetimeClaimedTotal;
+    const claimedPoints = amountSummary.claimedBalance;
     const miningTotal = round(claimedPoints + safeLivePoints);
     const historyMap = new Map<string, number>();
     const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

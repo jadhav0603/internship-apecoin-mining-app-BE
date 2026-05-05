@@ -332,8 +332,13 @@ export const getMiningClaimHistoryByDate = async (
       $match: {
         email: normalizedEmail,
         isActive: true,
+        status: 'claimed',
         claimDate: { $gte: startDate, $ne: null },
         totalEarned: { $gt: 0 },
+        $or: [
+          { WithdrawId: null },
+          { WithdrawId: '' },
+        ],
       },
     },
     {
